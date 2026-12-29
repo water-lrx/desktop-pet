@@ -1,0 +1,392 @@
+"use strict";
+
+const MAX_ATTACHMENT = 5 * 1024 * 1024;
+const TEXT_EXT = /\.(txt|md|markdown|json|csv|tsv|log|py|js|ts|java|c|cpp|h|go|rs|html|htm|xml|yaml|yml|ini|conf|sh|sql|tex)$/i;
+const AUDIO_EXT = /\.(mp3|wav|m4a|ogg|oga|webm|aac|flac|amr)$/i;
+const URL_RE = /^https?:\/\/\S+$/i;
+
+const STATUS_TEXT = {
+  inbox: "收件箱",
+  needs_info: "待确认",
+  active: "进行中",
+  done: "已完成",
+  archived: "已归档",
+};
+
+const QUADRANTS = ["Q1", "Q2", "Q3", "Q4"];
+const LABELS = { Q1: "重要且紧急", Q2: "重要不紧急", Q3: "紧急不重要", Q4: "不重要不紧急" };
+const ACTIONS = { Q1: "立即做", Q2: "排进日程、定时间", Q3: "尽量委托或压缩", Q4: "归档或放弃" };
+
+const $ = (id) => document.getElementById(id);
+const feedForm = $("feedForm");
+const feedText = $("feedText");
+const feedInfo = $("feedInfo");
+const fileInput = $("fileInput");
+const voiceBtn = $("voiceBtn");
+
+let pending = null;
+let filterStatus = "";
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined && text !== null) node.textContent = text;
+  return node;
+}
+
+function setInfo(text, warn) {
+  feedInfo.textContent = text;
+  feedInfo.classList.toggle("warn", !!warn);
+}
+
+function fmtSize(bytes) {
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+  return (bytes / 1024 / 1024).toFixed(2) + " MB";
+}
+
+function fmtDue(value) {
+  if (!value) return "";
+  return value.replace("T", " ").slice(0, 16);
+}
+
+async function request(method, url, body) {
+  const options = { method, headers: { "Content-Type": "application/json" } };
+  if (body) options.body = JSON.stringify(body);
+  const resp = await fetch(url, options);
+  if (!resp.ok) {
+    let detail = resp.statusText;
+    try {
+      const data = await resp.json();
+      detail = data.detail || detail;
+    } catch (err) {
+      /* 保留状态文本 */
+    }
+    throw new Error(detail);
+  }
+  return resp.json();
+}
+
+/* ---------- 喂食 ---------- */
+
+function handleFile(file) {
+  if (file.size > MAX_ATTACHMENT) {
+    setInfo("「" + file.name + "」有 " + fmtSize(file.size) + "，超过 5MB 上限，没有喂进去。", true);
+    return;
+  }
+  const info = file.name + "（" + fmtSize(file.size) + "）";
+  const isAudio = (file.type && file.type.startsWith("audio/")) || AUDIO_EXT.test(file.name);
+  const isText = (file.type && file.type.startsWith("text/")) || file.type === "application/json" || TEXT_EXT.test(file.name);
+
+  if (isAudio) {
+    pending = { source_type: "voice", source_ref: file.name, attachment: info };
+    setInfo("音频 " + info + " 已挂上。本期不转写，喂进去后我会问你内容。");
+    return;
+  }
+  if (isText) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      feedText.value = String(reader.result || "");
+      pending = { source_type: "file", source_ref: file.name, attachment: info };
+      setInfo("已读取文本文件 " + info + "，可以改完再喂。");
+    };
+    reader.onerror = () => setInfo("读取 " + file.name + " 失败了。", true);
+    reader.readAsText(file);
+    return;
+  }
+  pending = { source_type: "file", source_ref: file.name, attachment: info + "，二进制，只登记文件名" };
+  setInfo("二进制文件 " + info + " 已挂上，只登记文件名和大小。");
+}
+
+async function submitFeed(event) {
+  event.preventDefault();
+  const text = feedText.value.trim();
+  let body;
+  if (pending) {
+    body = { text: text, source_type: pending.source_type, source_ref: pending.source_ref, attachment: pending.attachment };
+  } else if (URL_RE.test(text)) {
+    body = { text: text, source_type: "link", source_ref: text };
+  } else {
+    body = { text: text, source_type: "text" };
+  }
+  if (!body.text && !body.source_ref) {
+    setInfo("先写点什么，或者选个文件。", true);
+    return;
+  }
+  try {
+    const item = await request("POST", "/api/entries", body);
+    feedText.value = "";
+    pending = null;
+    fileInput.value = "";
+    setInfo(item.status === "needs_info" ? "我有件事没搞懂，右侧等你回答。" : "吃到了：" + (item.quadrant || "") + " " + (item.title || ""));
+    await refresh();
+  } catch (err) {
+    setInfo("喂不进去：" + err.message, true);
+  }
+}
+
+/* ---------- 渲染 ---------- */
+
+function line(label, value) {
+  const p = el("p", "card-line");
+  p.appendChild(el("b", null, label + "："));
+  p.appendChild(document.createTextNode(value));
+  return p;
+}
+
+function renderActions(item) {
+  const box = el("div", "card-actions");
+  const select = el("select");
+  select.dataset.act = "quadrant";
+  select.dataset.id = item.id;
+  const blank = el("option", null, item.quadrant ? "改象限…" : "手动定象限…");
+  blank.value = "";
+  select.appendChild(blank);
+  QUADRANTS.forEach((q) => {
+    const opt = el("option", null, q + " " + LABELS[q]);
+    opt.value = q;
+    if (item.quadrant === q) opt.selected = true;
+    select.appendChild(opt);
+  });
+  box.appendChild(select);
+
+  const button = (label, act, cls) => {
+    const b = el("button", cls || null, label);
+    b.type = "button";
+    b.dataset.act = act;
+    b.dataset.id = item.id;
+    return b;
+  };
+  if (item.status === "done" || item.status === "archived") {
+    box.appendChild(button("放回进行中", "active"));
+  } else if (item.status !== "needs_info") {
+    box.appendChild(button("完成", "done"));
+    box.appendChild(button("归档", "archived"));
+  }
+  box.appendChild(button("删除", "delete", "danger"));
+  return box;
+}
+
+function renderCard(item) {
+  const card = el("article", "card");
+  const tags = el("div", "tags");
+  if (item.quadrant) tags.appendChild(el("span", "tag " + item.quadrant, item.quadrant + " " + LABELS[item.quadrant]));
+  if (item.kind) tags.appendChild(el("span", "tag", item.kind));
+  tags.appendChild(el("span", "tag status-" + item.status, STATUS_TEXT[item.status] || item.status));
+  tags.appendChild(el("span", item.manual_override ? "tag manual" : "tag", item.manual_override ? "人工调整" : item.engine === "llm" ? "LLM 判定" : "规则判定"));
+  card.appendChild(tags);
+
+  card.appendChild(el("h3", "card-title", item.title));
+  if (item.reason) card.appendChild(line("理由", item.reason));
+  if (item.next_action) card.appendChild(line("下一步", item.next_action));
+  if (item.due_at) card.appendChild(line("时间点", fmtDue(item.due_at)));
+  if (item.source_ref) card.appendChild(line("来源", item.source_ref + (item.attachment ? " · " + item.attachment : "")));
+  if (item.answer) card.appendChild(line("你的回答", item.answer));
+
+  if (item.status === "needs_info" && item.question) {
+    card.appendChild(el("div", "card-question", "我想问：" + item.question));
+    const row = el("div", "answer-row");
+    const input = el("input");
+    input.type = "text";
+    input.placeholder = "回答我一句，我就重新判断";
+    input.dataset.answerFor = item.id;
+    const send = el("button", "btn primary", "回答");
+    send.type = "button";
+    send.dataset.act = "answer";
+    send.dataset.id = item.id;
+    row.appendChild(input);
+    row.appendChild(send);
+    card.appendChild(row);
+  }
+
+  card.appendChild(renderActions(item));
+  return card;
+}
+
+function fill(container, items, emptyText) {
+  container.textContent = "";
+  if (!items.length) {
+    container.appendChild(el("div", "empty", emptyText));
+    return;
+  }
+  items.forEach((item) => container.appendChild(renderCard(item)));
+}
+
+function updatePet(board) {
+  const wrap = $("petWrap");
+  const questions = board.questions.length;
+  const q1 = board.counts.Q1;
+  if (questions > 0) {
+    wrap.dataset.state = "question";
+    $("bubble").textContent = "有 " + questions + " 件事我还没搞懂，回我一下？";
+    $("petStatus").textContent = "状态：有待答问题";
+  } else if (q1 > 0) {
+    wrap.dataset.state = "remind";
+    $("bubble").textContent = "Q1 有 " + q1 + " 件事，等你现在就做。";
+    $("petStatus").textContent = "状态：Q1 有积压";
+  } else {
+    wrap.dataset.state = "idle";
+    $("bubble").textContent = "有事就喂我～";
+    $("petStatus").textContent = "状态：空闲";
+  }
+}
+
+async function refresh() {
+  const query = filterStatus ? "?status=" + encodeURIComponent(filterStatus) : "";
+  const [board, list] = await Promise.all([request("GET", "/api/board"), request("GET", "/api/entries" + query)]);
+  updatePet(board);
+
+  const boardEl = $("board");
+  boardEl.textContent = "";
+  QUADRANTS.forEach((q) => {
+    const box = el("div", "quad");
+    box.dataset.q = q;
+    const head = el("div", "quad-head");
+    head.appendChild(el("span", "quad-name", q + " " + LABELS[q]));
+    head.appendChild(el("span", "quad-action", ACTIONS[q]));
+    head.appendChild(el("span", "quad-count", board.counts[q] + " 条"));
+    box.appendChild(head);
+    const cards = el("div", "cards");
+    fill(cards, board.quadrants[q], "这里空着。");
+    box.appendChild(cards);
+    boardEl.appendChild(box);
+  });
+
+  $("questionsPanel").hidden = board.questions.length === 0;
+  $("questionsCount").textContent = board.questions.length;
+  fill($("questionsList"), board.questions, "");
+  fill($("entryList"), list.items, "还没有条目，喂我一点东西试试。");
+}
+
+/* ---------- 交互 ---------- */
+
+document.addEventListener("click", async (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return;
+  const act = target.dataset.act;
+  if (!act) return;
+  const id = target.dataset.id;
+
+  try {
+    if (act === "answer") {
+      const input = document.querySelector('input[data-answer-for="' + id + '"]');
+      const answer = input ? input.value.trim() : "";
+      if (!answer) return;
+      await request("PATCH", "/api/entries/" + id, { answer: answer });
+    } else if (act === "done" || act === "archived" || act === "active") {
+      await request("PATCH", "/api/entries/" + id, { status: act });
+    } else if (act === "delete") {
+      await request("DELETE", "/api/entries/" + id);
+    } else {
+      return;
+    }
+    await refresh();
+  } catch (err) {
+    setInfo("操作失败：" + err.message, true);
+  }
+});
+
+document.addEventListener("change", async (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLSelectElement)) return;
+  if (target.dataset.act !== "quadrant" || !target.value) return;
+  try {
+    await request("PATCH", "/api/entries/" + target.dataset.id, { quadrant: target.value });
+    await refresh();
+  } catch (err) {
+    setInfo("改象限失败：" + err.message, true);
+  }
+});
+
+document.addEventListener("keydown", (event) => {
+  if (!(event.target instanceof HTMLInputElement)) return;
+  if (event.key === "Enter" && event.target.dataset.answerFor) {
+    event.preventDefault();
+    const button = document.querySelector('button[data-act="answer"][data-id="' + event.target.dataset.answerFor + '"]');
+    if (button) button.click();
+  }
+});
+
+feedForm.addEventListener("submit", submitFeed);
+
+feedText.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    feedForm.requestSubmit();
+  }
+});
+
+feedText.addEventListener("input", () => {
+  if (pending) return;
+  if (URL_RE.test(feedText.value.trim())) setInfo("看着是个链接，喂进去会按链接处理。");
+});
+
+fileInput.addEventListener("change", () => {
+  if (fileInput.files && fileInput.files[0]) handleFile(fileInput.files[0]);
+});
+
+["dragenter", "dragover"].forEach((name) => {
+  feedForm.addEventListener(name, (event) => {
+    event.preventDefault();
+    feedForm.classList.add("dragover");
+  });
+});
+["dragleave", "drop"].forEach((name) => {
+  feedForm.addEventListener(name, (event) => {
+    event.preventDefault();
+    feedForm.classList.remove("dragover");
+  });
+});
+feedForm.addEventListener("drop", (event) => {
+  const files = event.dataTransfer ? event.dataTransfer.files : null;
+  if (files && files[0]) handleFile(files[0]);
+});
+
+$("filters").addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || target.dataset.status === undefined) return;
+  filterStatus = target.dataset.status;
+  document.querySelectorAll("#filters .chip").forEach((chip) => chip.classList.toggle("active", chip === target));
+  refresh();
+});
+
+/* ---------- 语音输入 ---------- */
+
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (SpeechRecognition) {
+  const recognition = new SpeechRecognition();
+  recognition.lang = "zh-CN";
+  recognition.interimResults = false;
+  recognition.continuous = false;
+  let listening = false;
+
+  recognition.onresult = (event) => {
+    const last = event.results[event.results.length - 1];
+    const spoken = last && last[0] ? last[0].transcript : "";
+    if (spoken) feedText.value = (feedText.value ? feedText.value + " " : "") + spoken;
+  };
+  recognition.onerror = (event) => setInfo("语音输入出错：" + event.error, true);
+  recognition.onend = () => {
+    listening = false;
+    voiceBtn.classList.remove("recording");
+    voiceBtn.textContent = "语音输入";
+  };
+
+  voiceBtn.hidden = false;
+  voiceBtn.addEventListener("click", () => {
+    if (listening) {
+      recognition.stop();
+      return;
+    }
+    try {
+      recognition.start();
+      listening = true;
+      voiceBtn.classList.add("recording");
+      voiceBtn.textContent = "正在听…点我停止";
+    } catch (err) {
+      setInfo("语音输入启动失败：" + err.message, true);
+    }
+  });
+}
+
+refresh();

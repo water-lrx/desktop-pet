@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>桌面宠物</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="left">
+    <div class="pet-wrap" id="petWrap" data-state="idle">
+      <div class="bubble" id="bubble">有事就喂我～</div>
+      <svg id="pet" viewBox="0 0 200 200" role="img" aria-label="宠物">
+        <ellipse cx="100" cy="184" rx="58" ry="9" fill="#000" opacity="0.08"/>
+        <path d="M50 66 L60 22 L90 54 Z" fill="#f0b57e" stroke="#6f4520" stroke-width="4" stroke-linejoin="round"/>
+        <path d="M150 66 L140 22 L110 54 Z" fill="#f0b57e" stroke="#6f4520" stroke-width="4" stroke-linejoin="round"/>
+        <ellipse cx="100" cy="112" rx="66" ry="60" fill="#ffdcae" stroke="#6f4520" stroke-width="4"/>
+        <ellipse cx="100" cy="134" rx="34" ry="26" fill="#fff5e6"/>
+
+        <g class="face face-idle">
+          <path d="M70 100 q10 9 20 0" stroke="#6f4520" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <path d="M110 100 q10 9 20 0" stroke="#6f4520" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <path d="M92 124 q8 7 16 0" stroke="#6f4520" stroke-width="4" fill="none" stroke-linecap="round"/>
+        </g>
+
+        <g class="face face-question">
+          <circle cx="80" cy="100" r="7" fill="#6f4520"/>
+          <circle cx="120" cy="100" r="7" fill="#6f4520"/>
+          <path d="M64 82 q12 -9 26 -2" stroke="#6f4520" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <path d="M110 86 q12 -2 26 4" stroke="#6f4520" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <path d="M93 126 q7 -6 14 0" stroke="#6f4520" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <text x="168" y="52" font-size="38" font-weight="700" fill="#2f6feb" font-family="sans-serif">?</text>
+        </g>
+
+        <g class="face face-remind">
+          <circle cx="80" cy="98" r="10" fill="#6f4520"/>
+          <circle cx="120" cy="98" r="10" fill="#6f4520"/>
+          <circle cx="84" cy="94" r="3.5" fill="#fff"/>
+          <circle cx="124" cy="94" r="3.5" fill="#fff"/>
+          <path d="M88 128 q12 12 24 0" stroke="#6f4520" stroke-width="4" fill="none" stroke-linecap="round"/>
+          <path d="M166 24 h9 v26 h-9 z" fill="#e5484d"/>
+          <circle cx="170.5" cy="60" r="5" fill="#e5484d"/>
+        </g>
+      </svg>
+      <div class="pet-status" id="petStatus">空闲</div>
+    </div>
+
+    <form id="feedForm" class="feed">
+      <textarea id="feedText" rows="5" placeholder="把任何东西喂给我：文字、链接、文件、语音&#10;Enter 发送，Shift+Enter 换行"></textarea>
+      <div class="feed-bar">
+        <label class="btn">
+          选文件
+          <input type="file" id="fileInput" hidden>
+        </label>
+        <button type="button" class="btn" id="voiceBtn" hidden>语音输入</button>
+        <button type="submit" class="btn primary">喂给它</button>
+      </div>
+      <div class="feed-info" id="feedInfo">粘贴链接会自动按链接处理；也可以把文件拖进来。</div>
+    </form>
+  </aside>
+
+  <main class="right">
+    <section class="panel questions" id="questionsPanel" hidden>
+      <h2>待确认 <span class="count" id="questionsCount">0</span></h2>
+      <div id="questionsList" class="cards"></div>
+    </section>
+
+    <section class="panel">
+      <h2>四象限看板</h2>
+      <div class="board" id="board"></div>
+    </section>
+
+    <section class="panel">
+      <h2>全部条目</h2>
+      <div class="filters" id="filters">
+        <button type="button" class="chip active" data-status="">全部</button>
+        <button type="button" class="chip" data-status="needs_info">待确认</button>
+        <button type="button" class="chip" data-status="active">进行中</button>
+        <button type="button" class="chip" data-status="done">已完成</button>
+        <button type="button" class="chip" data-status="archived">已归档</button>
+      </div>
+      <div id="entryList" class="cards"></div>
+    </section>
+  </main>
+</div>
+<script src="/app.js"></script>
+</body>
+</html>

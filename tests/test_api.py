@@ -1,0 +1,164 @@
+from __future__ import annotations
+
+
+def test_health_reports_engine(client):
+    data = client.get("/api/health").json()
+    assert data["status"] == "ok"
+    assert data["engine"] == "rules"
+    assert data["llm_model"] is None
+
+
+def test_feed_answer_rejudge_complete(client):
+    created = client.post("/api/entries", json={"text": "嗯嗯", "source_type": "text"})
+    assert created.status_code == 200
+    item = created.json()
+    assert item["status"] == "needs_info"
+    assert item["quadrant"] is None
+    assert item["question"]
+    entry_id = item["id"]
+
+    listed = client.get("/api/entries", params={"status": "needs_info"}).json()
+    assert listed["count"] == 1
+
+    board = client.get("/api/board").json()
+    assert len(board["questions"]) == 1
+    assert board["counts"] == {"Q1": 0, "Q2": 0, "Q3": 0, "Q4": 0}
+
+    answered = client.patch("/api/entries/%d" % entry_id, json={"answer": "明天要交论文"})
+    assert answered.status_code == 200
+    data = answered.json()
+    assert data["status"] == "active"
+    assert data["quadrant"] == "Q1"
+    assert data["kind"] == "任务"
+    assert data["question"] is None
+    assert data["answer"] == "明天要交论文"
+
+    q1 = client.get("/api/entries", params={"quadrant": "Q1"}).json()
+    assert q1["count"] == 1
+
+    board = client.get("/api/board").json()
+    assert board["counts"]["Q1"] == 1
+    assert board["questions"] == []
+    assert board["quadrants"]["Q1"][0]["id"] == entry_id
+
+    done = client.patch("/api/entries/%d" % entry_id, json={"status": "done"}).json()
+    assert done["status"] == "done"
+
+    board = client.get("/api/board").json()
+    assert board["counts"]["Q1"] == 0
+
+    listed = client.get("/api/entries", params={"status": "done"}).json()
+    assert listed["count"] == 1
+
+
+def test_classified_entry_goes_straight_to_board(client):
+    item = client.post("/api/entries", json={"text": "今天必须去缴费", "source_type": "text"}).json()
+    assert item["status"] == "active"
+    assert item["quadrant"] == "Q1"
+    assert item["engine"] == "rules"
+    assert item["manual_override"] is False
+    assert item["due_at"]
+
+    board = client.get("/api/board").json()
+    assert board["counts"]["Q1"] == 1
+    assert board["labels"]["Q1"] == "重要且紧急"
+
+
+def test_manual_quadrant_override(client):
+    item = client.post("/api/entries", json={"text": "买牛奶", "source_type": "text"}).json()
+    assert item["quadrant"] == "Q4"
+
+    patched = client.patch("/api/entries/%d" % item["id"], json={"quadrant": "Q1"}).json()
+    assert patched["quadrant"] == "Q1"
+    assert patched["importance"] == "high"
+    assert patched["urgency"] == "high"
+    assert patched["manual_override"] is True
+    assert "人工调整" in patched["reason"]
+    assert patched["next_action"].startswith("立即做")
+
+
+def test_manual_override_by_levels(client):
+    item = client.post("/api/entries", json={"text": "买牛奶", "source_type": "text"}).json()
+    patched = client.patch("/api/entries/%d" % item["id"], json={"importance": "high"}).json()
+    assert patched["importance"] == "high"
+    assert patched["urgency"] == "low"
+    assert patched["quadrant"] == "Q2"
+
+
+def test_override_on_needs_info_entry_activates_it(client):
+    item = client.post("/api/entries", json={"text": "嗯嗯", "source_type": "text"}).json()
+    patched = client.patch("/api/entries/%d" % item["id"], json={"quadrant": "Q3"}).json()
+    assert patched["status"] == "active"
+    assert patched["quadrant"] == "Q3"
+
+
+def test_answer_on_normal_entry_is_only_stored(client):
+    item = client.post("/api/entries", json={"text": "买牛奶", "source_type": "text"}).json()
+    patched = client.patch("/api/entries/%d" % item["id"], json={"answer": "要两盒"}).json()
+    assert patched["answer"] == "要两盒"
+    assert patched["quadrant"] == "Q4"
+
+
+def test_voice_entry_asks_for_content(client):
+    item = client.post(
+        "/api/entries",
+        json={"text": "", "source_type": "voice", "source_ref": "voice.m4a", "attachment": "voice.m4a（1.2 MB）"},
+    ).json()
+    assert item["status"] == "needs_info"
+    assert item["question"] == "我听不了这段语音，能用一句话说下内容吗？"
+    assert item["source_ref"] == "voice.m4a"
+
+
+def test_link_entry(client):
+    item = client.post(
+        "/api/entries",
+        json={"text": "https://arxiv.org/abs/1706.03762", "source_type": "link", "source_ref": "https://arxiv.org/abs/1706.03762"},
+    ).json()
+    assert item["kind"] == "资料"
+    assert item["source_type"] == "link"
+
+
+def test_binary_file_entry(client):
+    item = client.post(
+        "/api/entries",
+        json={"text": "", "source_type": "file", "source_ref": "cat.png", "attachment": "cat.png（2.0 MB）"},
+    ).json()
+    assert item["kind"] == "资料"
+    assert item["attachment"] == "cat.png（2.0 MB）"
+
+
+def test_delete_entry(client):
+    item = client.post("/api/entries", json={"text": "买牛奶", "source_type": "text"}).json()
+    assert client.delete("/api/entries/%d" % item["id"]).status_code == 200
+    assert client.get("/api/entries").json()["count"] == 0
+    assert client.delete("/api/entries/%d" % item["id"]).status_code == 404
+
+
+def test_validation_errors(client):
+    assert client.post("/api/entries", json={"text": "  ", "source_type": "text"}).status_code == 422
+    assert client.post("/api/entries", json={"text": "x", "source_type": "video"}).status_code == 422
+    assert client.get("/api/entries", params={"status": "nope"}).status_code == 422
+    assert client.get("/api/entries", params={"quadrant": "Q9"}).status_code == 422
+
+    item = client.post("/api/entries", json={"text": "买牛奶", "source_type": "text"}).json()
+    assert client.patch("/api/entries/%d" % item["id"], json={"status": "nope"}).status_code == 422
+    assert client.patch("/api/entries/%d" % item["id"], json={"quadrant": "Q9"}).status_code == 422
+    assert client.patch("/api/entries/%d" % item["id"], json={"importance": "mid"}).status_code == 422
+    assert client.patch("/api/entries/9999", json={"status": "done"}).status_code == 404
+
+
+def test_static_page_is_served(client):
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert "四象限看板" in resp.text
+    assert "<svg" in resp.text
+
+
+def test_llm_failure_still_answers(client, llm_broken):
+    data = client.get("/api/health").json()
+    assert data["engine"] == "llm"
+
+    item = client.post("/api/entries", json={"text": "今天必须去缴费", "source_type": "text"}).json()
+    assert item["engine"] == "rules"
+    assert item["quadrant"] == "Q1"
+    assert "已回退规则引擎" in item["reason"]

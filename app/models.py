@@ -1,0 +1,20 @@
+from __future__ import annotations
+
+from typing import Optional
+
+from pydantic import BaseModel
+
+
+class EntryIn(BaseModel):
+    text: str = ""
+    source_type: str = "text"
+    source_ref: Optional[str] = None
+    attachment: Optional[str] = None
+
+
+class EntryPatch(BaseModel):
+    status: Optional[str] = None
+    answer: Optional[str] = None
+    importance: Optional[str] = None
+    urgency: Optional[str] = None
+    quadrant: Optional[str] = None

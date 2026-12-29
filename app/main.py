@@ -1,0 +1,157 @@
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, Dict, Optional
+
+from fastapi import FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
+
+from app import db, engine, llm
+from app.models import EntryIn, EntryPatch
+from app.rules import QUADRANT_ACTION, QUADRANT_LABEL, quadrant_of
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+VALID_SOURCES = ("text", "link", "file", "voice")
+VALID_STATUS = ("inbox", "needs_info", "active", "done", "archived")
+VALID_LEVELS = ("high", "low")
+QUADRANT_LEVELS = {
+    "Q1": ("high", "high"),
+    "Q2": ("high", "low"),
+    "Q3": ("low", "high"),
+    "Q4": ("low", "low"),
+}
+CLASSIFIED_FIELDS = (
+    "kind", "title", "importance", "urgency", "quadrant",
+    "reason", "next_action", "due_at", "engine",
+)
+
+app = FastAPI(title="桌面宠物", version="0.1.0")
+
+
+@app.get("/api/health")
+def health() -> Dict[str, Any]:
+    return {
+        "status": "ok",
+        "engine": engine.engine_mode(),
+        "llm_model": llm.model_name() if llm.is_enabled() else None,
+    }
+
+
+@app.post("/api/entries")
+def create_entry(payload: EntryIn) -> Dict[str, Any]:
+    if payload.source_type not in VALID_SOURCES:
+        raise HTTPException(422, "source_type 只能是 %s" % "、".join(VALID_SOURCES))
+    if not payload.text.strip() and not (payload.source_ref or "").strip():
+        raise HTTPException(422, "text 和 source_ref 不能同时为空")
+
+    result = engine.classify(payload.text, payload.source_type, payload.source_ref)
+    return db.create({
+        "raw_text": payload.text,
+        "source_type": payload.source_type,
+        "source_ref": payload.source_ref,
+        "attachment": payload.attachment,
+        "status": result["status"],
+        "question": result["question"],
+        **{key: result[key] for key in CLASSIFIED_FIELDS},
+    })
+
+
+@app.get("/api/entries")
+def list_entries(status: Optional[str] = None, quadrant: Optional[str] = None) -> Dict[str, Any]:
+    if status and status not in VALID_STATUS:
+        raise HTTPException(422, "status 只能是 %s" % "、".join(VALID_STATUS))
+    if quadrant and quadrant not in QUADRANT_LEVELS:
+        raise HTTPException(422, "quadrant 只能是 Q1、Q2、Q3、Q4")
+    items = db.list_entries(status or None, quadrant or None)
+    return {"items": items, "count": len(items)}
+
+
+@app.get("/api/board")
+def get_board() -> Dict[str, Any]:
+    data = db.board()
+    data["labels"] = QUADRANT_LABEL
+    data["actions"] = QUADRANT_ACTION
+    return data
+
+
+@app.patch("/api/entries/{entry_id}")
+def patch_entry(entry_id: int, payload: EntryPatch) -> Dict[str, Any]:
+    entry = db.get(entry_id)
+    if entry is None:
+        raise HTTPException(404, "没有这条记录")
+
+    changes: Dict[str, Any] = {}
+
+    if payload.answer is not None:
+        answer = payload.answer.strip()
+        if not answer:
+            raise HTTPException(422, "回答不能为空")
+        changes["answer"] = answer
+        if entry["status"] == "needs_info":
+            result = engine.classify(
+                entry["raw_text"],
+                entry["source_type"],
+                entry["source_ref"],
+                question=entry["question"],
+                answer=answer,
+            )
+            changes.update({key: result[key] for key in CLASSIFIED_FIELDS})
+            changes["question"] = result["question"]
+            changes["status"] = result["status"]
+            changes["manual_override"] = 0
+
+    if payload.status is not None:
+        if payload.status not in VALID_STATUS:
+            raise HTTPException(422, "status 只能是 %s" % "、".join(VALID_STATUS))
+        changes["status"] = payload.status
+
+    override = any(v is not None for v in (payload.importance, payload.urgency, payload.quadrant))
+    if override:
+        for value, name in ((payload.importance, "importance"), (payload.urgency, "urgency")):
+            if value is not None and value not in VALID_LEVELS:
+                raise HTTPException(422, "%s 只能是 high 或 low" % name)
+        if payload.quadrant is not None and payload.quadrant not in QUADRANT_LEVELS:
+            raise HTTPException(422, "quadrant 只能是 Q1、Q2、Q3、Q4")
+
+        importance = payload.importance
+        urgency = payload.urgency
+        if payload.quadrant is not None:
+            quadrant = payload.quadrant
+            default_importance, default_urgency = QUADRANT_LEVELS[quadrant]
+            importance = importance or default_importance
+            urgency = urgency or default_urgency
+        else:
+            importance = importance or entry["importance"] or "low"
+            urgency = urgency or entry["urgency"] or "low"
+            quadrant = quadrant_of(importance, urgency)
+
+        due_at = changes.get("due_at", entry["due_at"])
+        next_action = QUADRANT_ACTION[quadrant]
+        if due_at:
+            next_action += "，时间点 %s" % due_at.replace("T", " ")[:16]
+
+        changes.update({
+            "importance": importance,
+            "urgency": urgency,
+            "quadrant": quadrant,
+            "next_action": next_action,
+            "manual_override": 1,
+        })
+        base_reason = changes.get("reason", entry["reason"]) or ""
+        if "人工调整" not in base_reason:
+            changes["reason"] = base_reason + "（象限由人工调整）"
+        if entry["status"] == "needs_info" and payload.status is None:
+            changes["status"] = "active"
+
+    return db.update(entry_id, changes)
+
+
+@app.delete("/api/entries/{entry_id}")
+def delete_entry(entry_id: int) -> Dict[str, Any]:
+    if not db.delete(entry_id):
+        raise HTTPException(404, "没有这条记录")
+    return {"deleted": entry_id}
+
+
+app.mount("/", StaticFiles(directory=str(BASE_DIR / "static"), html=True), name="static")
