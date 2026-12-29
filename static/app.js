@@ -25,7 +25,9 @@ const feedInfo = $("feedInfo");
 const fileInput = $("fileInput");
 const voiceBtn = $("voiceBtn");
 
-let pending = null;
+let queue = [];
+let busy = false;
+const submitButton = $("feedSubmit");
 let filterStatus = "";
 let calMonth = null;
 let calData = null;
@@ -78,59 +80,159 @@ async function request(method, url, body) {
 
 /* ---------- 喂食 ---------- */
 
-function handleFile(file) {
-  if (file.size > MAX_ATTACHMENT) {
-    setInfo("「" + file.name + "」有 " + fmtSize(file.size) + "，超过 5MB 上限，没有喂进去。", true);
-    return;
+function updateQueue() {
+  const count = state => queue.filter(row => row.state === state).length;
+  const waiting = count("ready") + count("reading");
+  $("fileQueue").hidden = !queue.length;
+  $("clearSaved").hidden = !count("saved");
+  $("clearSaved").disabled = fileInput.disabled = busy;
+  $("queueCount").textContent = "待喂 " + waiting + " · 已保存 " + count("saved") + " · 失败 " + count("failed");
+  submitButton.disabled = busy || !!count("reading") || (!!queue.length && !waiting);
+  submitButton.textContent = busy ? "喂食中…" : waiting ? "喂文件 (" + waiting + ")" : "喂给它";
+  for (const row of queue) {
+    row.remove.disabled = row.retry.disabled = busy;
+    row.editor.readOnly = busy || !!row.body;
   }
-  const info = file.name + "（" + fmtSize(file.size) + "）";
-  const isAudio = (file.type && file.type.startsWith("audio/")) || AUDIO_EXT.test(file.name);
-  const isText = (file.type && file.type.startsWith("text/")) || file.type === "application/json" || TEXT_EXT.test(file.name);
+}
 
-  if (isAudio) {
-    pending = { source_type: "voice", source_ref: file.name, attachment: info };
-    setInfo("音频 " + info + " 已挂上。本期不转写，喂进去后我会问你内容。");
+function fileStatus(row, state, message) {
+  row.state = row.node.dataset.state = state;
+  row.status.textContent = message;
+  row.retry.hidden = state !== "failed" || row.file.size > MAX_ATTACHMENT;
+  row.remove.hidden = state === "saved";
+}
+
+function removeFiles(matches) {
+  queue = queue.filter(row => {
+    if (!matches(row)) return true;
+    row.node.remove();
+    return false;
+  });
+  if (!queue.length) setInfo("可以继续喂文字、链接或文件。");
+  updateQueue();
+}
+
+$("clearSaved").onclick = () => removeFiles(row => row.state === "saved");
+
+async function readFile(row) {
+  if (row.file.size > MAX_ATTACHMENT) {
+    fileStatus(row, "failed", "超过 5 MB，请缩小后重新选择");
     return;
   }
-  if (isText) {
-    const reader = new FileReader();
-    reader.onload = () => {
-      feedText.value = String(reader.result || "");
-      pending = { source_type: "file", source_ref: file.name, attachment: info };
-      setInfo("已读取文本文件 " + info + "，可以改完再喂。");
+  if (row.isText) {
+    fileStatus(row, "reading", "读取中…");
+    try {
+      row.editor.value = await row.file.text();
+    } catch (err) {
+      fileStatus(row, "failed", "读取失败：" + err.message);
+      return;
+    }
+  }
+  row.details.hidden = false;
+  fileStatus(row, "ready", row.isText ? "待喂" : row.audio ? "音频 · 不转写" : "二进制 · 仅登记文件名和大小");
+}
+
+function addFiles(files) {
+  if (!files.length) return;
+  if (busy) return setInfo("正在喂食，请完成后再拖入。", true);
+  setInfo("只提交待喂文件，上方草稿会保留。");
+  for (const file of files) {
+    const audio = file.type.startsWith("audio/") || AUDIO_EXT.test(file.name);
+    const isText = !audio && (file.type.startsWith("text/") || file.type === "application/json" || TEXT_EXT.test(file.name));
+    const row = {
+      file, audio, isText, info: file.name + "（" + fmtSize(file.size) + "）",
+      node: el("li"), status: el("span"), details: el("details"), editor: el("textarea"),
+      retry: el("button", "btn", "重试"), remove: el("button", "btn", "移除"),
     };
-    reader.onerror = () => setInfo("读取 " + file.name + " 失败了。", true);
-    reader.readAsText(file);
-    return;
+    row.retry.type = row.remove.type = "button";
+    row.remove.onclick = () => removeFiles(item => item === row);
+    row.retry.onclick = () => sendFiles([row]);
+    row.editor.rows = 3;
+    row.editor.setAttribute("aria-label", file.name + " 内容");
+    row.details.hidden = true;
+    row.details.append(el("summary", "", isText ? "查看或编辑正文" : "添加说明"), row.editor);
+    const actions = el("div", "file-actions");
+    actions.append(row.status, row.retry, row.remove);
+    row.node.append(el("strong", "", row.info), actions, row.details);
+    $("fileList").append(row.node);
+    queue.push(row);
+    readFile(row).then(updateQueue);
   }
-  pending = { source_type: "file", source_ref: file.name, attachment: info + "，二进制，只登记文件名" };
-  setInfo("二进制文件 " + info + " 已挂上，只登记文件名和大小。");
+  updateQueue();
+}
+
+async function refreshAfterFeed() {
+  try {
+    await refresh();
+  } catch (err) {
+    setInfo("看板刷新失败，请刷新页面查看已保存条目：" + err.message, true);
+  }
+}
+
+async function sendFiles(rows) {
+  if (busy || !rows.length) return;
+  busy = true;
+  updateQueue();
+  try {
+    for (const [index, row] of rows.entries()) {
+      setInfo("正在喂第 " + (index + 1) + " / " + rows.length + " 个：" + row.file.name);
+      if (row.state === "failed" && !row.body) {
+        await readFile(row);
+        if (row.state === "failed") continue;
+      }
+      fileStatus(row, "sending", "正在喂…");
+      try {
+        // Retry the same payload and ID even when the server's response was lost.
+        row.body = row.body || {
+          request_id: Array.from(crypto.getRandomValues(new Uint8Array(16)),
+            byte => byte.toString(16).padStart(2, "0")).join(""),
+          text: row.editor.value.trim(),
+          source_type: row.audio ? "voice" : "file",
+          source_ref: row.file.name,
+          attachment: row.info + (row.audio || row.isText ? "" : "，二进制，只登记文件名"),
+        };
+        const item = await request("POST", "/api/entries", row.body);
+        fileStatus(row, "saved", item.status === "needs_info" ? "已保存 · 待确认" : "已保存 · " + item.quadrant);
+        row.details.hidden = true;
+        row.editor.value = "";
+        row.body = null;
+      } catch (err) {
+        fileStatus(row, "failed", "提交失败：" + err.message);
+      }
+      updateQueue();
+    }
+    const failed = queue.some(row => row.state === "failed");
+    const hint = failed ? "请检查失败项，重试或移除。" : "清空列表后可喂草稿。";
+    setInfo("本次处理完成 " + rows.length + " / " + rows.length + "。" + hint, failed);
+    await refreshAfterFeed();
+  } finally {
+    busy = false;
+    updateQueue();
+  }
 }
 
 async function submitFeed(event) {
   event.preventDefault();
+  if (busy) return;
+  if (queue.length) {
+    if (queue.some(row => row.state === "reading")) return;
+    return sendFiles(queue.filter(row => row.state === "ready"));
+  }
   const text = feedText.value.trim();
-  let body;
-  if (pending) {
-    body = { text: text, source_type: pending.source_type, source_ref: pending.source_ref, attachment: pending.attachment };
-  } else if (URL_RE.test(text)) {
-    body = { text: text, source_type: "link", source_ref: text };
-  } else {
-    body = { text: text, source_type: "text" };
-  }
-  if (!body.text && !body.source_ref) {
-    setInfo("先写点什么，或者选个文件。", true);
-    return;
-  }
+  if (!text) return setInfo("先写点什么，或者选个文件。", true);
+  const body = URL_RE.test(text) ? { text, source_type: "link", source_ref: text } : { text, source_type: "text" };
+  busy = true;
+  updateQueue();
   try {
     const item = await request("POST", "/api/entries", body);
-    feedText.value = "";
-    pending = null;
-    fileInput.value = "";
+    if (feedText.value.trim() === text) feedText.value = "";
     setInfo(item.status === "needs_info" ? "我有件事没搞懂，右侧等你回答。" : "吃到了：" + (item.quadrant || "") + " " + (item.title || ""));
-    await refresh();
+    await refreshAfterFeed();
   } catch (err) {
     setInfo("喂不进去：" + err.message, true);
+  } finally {
+    busy = false;
+    updateQueue();
   }
 }
 
@@ -600,12 +702,13 @@ feedText.addEventListener("keydown", (event) => {
 });
 
 feedText.addEventListener("input", () => {
-  if (pending) return;
+  if (queue.length || busy) return;
   if (URL_RE.test(feedText.value.trim())) setInfo("看着是个链接，喂进去会按链接处理。");
 });
 
 fileInput.addEventListener("change", () => {
-  if (fileInput.files && fileInput.files[0]) handleFile(fileInput.files[0]);
+  addFiles(fileInput.files);
+  fileInput.value = "";
 });
 
 ["dragenter", "dragover"].forEach((name) => {
@@ -622,7 +725,7 @@ fileInput.addEventListener("change", () => {
 });
 feedForm.addEventListener("drop", (event) => {
   const files = event.dataTransfer ? event.dataTransfer.files : null;
-  if (files && files[0]) handleFile(files[0]);
+  if (files) addFiles(files);
 });
 
 $("filters").addEventListener("click", (event) => {

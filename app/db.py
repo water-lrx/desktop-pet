@@ -41,6 +41,10 @@ CREATE TABLE IF NOT EXISTS entry (
 );
 CREATE INDEX IF NOT EXISTS idx_entry_status ON entry(status);
 CREATE INDEX IF NOT EXISTS idx_entry_quadrant ON entry(quadrant);
+CREATE TABLE IF NOT EXISTS feed_request (
+    request_id TEXT PRIMARY KEY,
+    entry_id INTEGER NOT NULL UNIQUE
+);
 """
 
 
@@ -73,7 +77,20 @@ def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
-def create(data: Dict[str, Any]) -> Dict[str, Any]:
+def _lookup_request(conn: sqlite3.Connection, request_id: str) -> Optional[Dict[str, Any]]:
+    row = conn.execute(
+        "SELECT entry.* FROM entry JOIN feed_request ON entry.id = feed_request.entry_id "
+        "WHERE request_id = ?", (request_id,),
+    ).fetchone()
+    return _row(row) if row else None
+
+
+def find_request(request_id: str) -> Optional[Dict[str, Any]]:
+    with connect() as conn:
+        return _lookup_request(conn, request_id)
+
+
+def create(data: Dict[str, Any], request_id: Optional[str] = None) -> Dict[str, Any]:
     values = {key: data.get(key) for key in FIELDS}
     values["manual_override"] = 1 if data.get("manual_override") else 0
     stamp = _now()
@@ -82,10 +99,18 @@ def create(data: Dict[str, Any]) -> Dict[str, Any]:
     values["updated_at"] = stamp
     placeholders = ", ".join("?" for _ in columns)
     with connect() as conn:
+        if request_id:
+            # Another submission may have finished while classification was running.
+            conn.execute("BEGIN IMMEDIATE")
+            previous = _lookup_request(conn, request_id)
+            if previous:
+                return previous
         cur = conn.execute(
             "INSERT INTO entry (%s) VALUES (%s)" % (", ".join(columns), placeholders),
             [values[c] for c in columns],
         )
+        if request_id:
+            conn.execute("INSERT INTO feed_request VALUES (?, ?)", (request_id, cur.lastrowid))
         row = conn.execute("SELECT * FROM entry WHERE id = ?", (cur.lastrowid,)).fetchone()
     return _row(row)
 
@@ -139,6 +164,7 @@ def update(entry_id: int, changes: Dict[str, Any]) -> Optional[Dict[str, Any]]:
 
 def delete(entry_id: int) -> bool:
     with connect() as conn:
+        conn.execute("DELETE FROM feed_request WHERE entry_id = ?", (entry_id,))
         cur = conn.execute("DELETE FROM entry WHERE id = ?", (entry_id,))
     return cur.rowcount > 0
 

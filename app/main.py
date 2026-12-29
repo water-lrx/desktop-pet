@@ -46,6 +46,11 @@ def create_entry(payload: EntryIn) -> Dict[str, Any]:
     if not payload.text.strip() and not (payload.source_ref or "").strip():
         raise HTTPException(422, "text 和 source_ref 不能同时为空")
 
+    request_id = str(payload.request_id) if payload.request_id else None
+    if request_id:
+        previous = db.find_request(request_id)
+        if previous:
+            return previous
     result = engine.classify(payload.text, payload.source_type, payload.source_ref)
     return db.create({
         "raw_text": payload.text,
@@ -55,7 +60,7 @@ def create_entry(payload: EntryIn) -> Dict[str, Any]:
         "status": result["status"],
         "question": result["question"],
         **{key: result[key] for key in CLASSIFIED_FIELDS},
-    })
+    }, request_id=request_id)
 
 
 @app.get("/api/entries")

@@ -24,12 +24,19 @@
       <div class="feed-bar">
         <label class="btn">
           选文件
-          <input type="file" id="fileInput" hidden>
+          <input type="file" id="fileInput" multiple hidden>
         </label>
         <button type="button" class="btn" id="voiceBtn" hidden>语音输入</button>
-        <button type="submit" class="btn primary">喂给它</button>
+        <button type="submit" id="feedSubmit" class="btn primary">喂给它</button>
       </div>
-      <div class="feed-info" id="feedInfo">粘贴链接会自动按链接处理；也可以把文件拖进来。</div>
+      <div id="fileQueue" hidden>
+        <div class="queue-head">
+          <strong id="queueCount" aria-live="polite"></strong>
+          <button type="button" class="btn" id="clearSaved">清除已保存</button>
+        </div>
+        <ol id="fileList"></ol>
+      </div>
+      <div class="feed-info" id="feedInfo" role="status">可多选文件或拖入追加，粘贴链接会自动识别。</div>
     </form>
 
     <section class="pomodoro" id="pomodoro" aria-label="番茄钟">

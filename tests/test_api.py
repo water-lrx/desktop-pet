@@ -1,5 +1,31 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from uuid import uuid4
+
+
+def test_file_retry_is_idempotent_but_same_file_can_be_fed_again(client):
+    from app import db
+
+    body = {"source_type": "file", "source_ref": "same.txt", "text": "alpha",
+            "request_id": uuid4().hex}
+
+    def submit():
+        response = client.post("/api/entries", json=body)
+        assert response.status_code == 200
+        return response.json()["id"]
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        attempts = [pool.submit(submit) for _ in range(2)]
+        first, retry = [attempt.result() for attempt in attempts]
+    assert first == retry == submit()
+    body["request_id"] = uuid4().hex
+    second = submit()
+    assert second != first
+    with db.connect() as conn:
+        rows = conn.execute("SELECT id, raw_text FROM entry ORDER BY id").fetchall()
+        assert [tuple(row) for row in rows] == [(first, "alpha"), (second, "alpha")]
+
 
 def test_health_reports_engine(client):
     data = client.get("/api/health").json()

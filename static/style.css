@@ -138,6 +138,19 @@ body {
 
 .feed-info { margin-top: 8px; color: var(--muted); font-size: 12px; white-space: pre-wrap; }
 .feed-info.warn { color: var(--q1); }
+.feed-info, #fileList, .card { overflow-wrap: anywhere; }
+.feed button:disabled { opacity: .6; cursor: default; }
+.left:has(#fileQueue:not([hidden])) { position: static; }
+#fileQueue { margin-top: 12px; background: var(--soft); border-radius: 10px; padding: 8px; font-size: 13px; }
+.queue-head, .file-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.queue-head strong, .file-actions span { flex: 1; min-width: 0; }
+#fileQueue .btn { padding: 3px 7px; font-size: 12px; }
+#fileList { max-height: 32vh; overflow: auto; list-style: none; margin: 0; padding: 0; }
+#fileList li { margin-top: 6px; padding: 8px; background: var(--panel); border-radius: 8px; }
+#fileList summary { color: #964608; cursor: pointer; }
+.file-actions { margin: 3px 0; color: var(--muted); }
+[data-state="failed"] .file-actions { color: #af302b; }
+[data-state="saved"] .file-actions { color: #167369; }
 
 .pomodoro {
   --tone: #b84e20;

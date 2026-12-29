@@ -1,38 +1,10 @@
 // Optional integration test: install playwright-core, then node --test tests/pomodoro.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { spawn } = require("node:child_process");
-const { mkdtempSync, rmSync } = require("node:fs");
-const { tmpdir } = require("node:os");
-const { join } = require("node:path");
-const { chromium } = require("playwright-core");
+const openPet = require("./browser-helper");
 
 test("番茄钟跨视图、刷新、到点和追问", async (t) => {
-  // Use a private database, bypass the .env loader and disable model access.
-  const folder = mkdtempSync(join(tmpdir(), "pet-clock-"));
-  const env = { ...process.env, PET_DB_PATH: join(folder, "test.db"),
-    PET_LLM_API_KEY: "", PET_LLM_BASE_URL: "", PET_LLM_MODEL: "" };
-  const server = spawn("python", ["-m", "uvicorn", "app.main:app", "--port", "0"],
-    { env, windowsHide: true });
-  const stopped = new Promise(resolve => server.once("close", resolve));
-  t.after(async () => {
-    server.kill();
-    await stopped;
-    rmSync(folder, { recursive: true, force: true });
-  });
-  const url = await new Promise((resolve, reject) => {
-    server.stderr.on("data", chunk => {
-      const match = chunk.toString().match(/http:\/\/127\.0\.0\.1:\d+/);
-      if (match) resolve(match[0]);
-    });
-    server.on("error", reject);
-    stopped.then(() => reject(new Error("Test server exited")));
-  });
-  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || "msedge" });
-  t.after(() => browser.close());
-  const page = await browser.newPage();
-  const errors = [];
-  page.on("pageerror", error => errors.push(error));
+  const { page, url, errors } = await openPet(t);
   const time = () => page.textContent("#countdown");
   const toggle = () => page.click("#clockToggle");
   const pet = () => page.getAttribute("#petWrap", "data-state");
