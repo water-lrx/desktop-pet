@@ -95,8 +95,21 @@ class DesktopApi:
         except Exception:
             pass
 
+    def resize(self, width: int, height: int):
+        """Resize in place. Some WebView2 builds recenter on resize, so restore x/y."""
+        try:
+            x, y = self.window.x, self.window.y
+            self.window.resize(int(width), int(height))
+            self.window.move(x, y)
+        except Exception:
+            # Browser layout still changes if a backend does not expose native sizing.
+            try:
+                self.window.resize(int(width), int(height))
+            except Exception:
+                pass
+
     def open_full(self):
-        self.window.resize(1180, 820)
+        self.resize(1180, 820)
         self.window.load_url(self.full_url)
 
     def notify(self, message: str):

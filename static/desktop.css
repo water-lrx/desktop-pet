@@ -5,12 +5,13 @@ body.desktop-mode .pet-wrap { cursor: grab; }
 body.desktop-mode .pet-figure { height: 210px; }
 body.desktop-mode .bubble, body.desktop-mode .pet-status, body.desktop-mode .feed,
 body.desktop-mode .pomodoro, body.desktop-mode .right { display: none; }
-body.desktop-mode.expanded { overflow: auto; }
+body.desktop-mode.expanded { overflow: auto; background: transparent; }
 body.desktop-mode.expanded .app { display: grid; padding: 10px; height: auto; }
 body.desktop-mode.expanded .left { padding: 12px; }
 body.desktop-mode.expanded .bubble, body.desktop-mode.expanded .pet-status,
 body.desktop-mode.expanded .feed, body.desktop-mode.expanded .pomodoro,
 body.desktop-mode.expanded .right { display: block; }
+body.desktop-mode.expanded .left { background: rgba(255,255,255,.94); box-shadow: 0 8px 28px rgba(59,42,28,.20); }
 .desktop-controls { position: fixed; right: 6px; top: 6px; z-index: 50; display: flex; gap: 4px; }
 .desktop-controls .btn { padding: 2px 6px; font-size: 11px; background: rgba(255,255,255,.9); }
 body.desktop-mode:not(.expanded) .desktop-controls { opacity: .25; }

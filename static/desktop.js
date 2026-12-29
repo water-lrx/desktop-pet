@@ -4,7 +4,14 @@
   const controls = document.getElementById("desktopControls");
   controls.hidden = false;
   const expand = document.getElementById("desktopExpand");
-  expand.onclick = () => { document.body.classList.toggle("expanded"); expand.textContent = document.body.classList.contains("expanded") ? "收起" : "展开"; };
+  expand.onclick = () => {
+    const expanded = !document.body.classList.contains("expanded");
+    document.body.classList.toggle("expanded", expanded);
+    expand.textContent = expanded ? "收起" : "展开";
+    if (window.pywebview && pywebview.api && pywebview.api.resize) {
+      pywebview.api.resize(expanded ? 1120 : 300, expanded ? 840 : 360);
+    }
+  };
   document.getElementById("desktopFull").onclick = () => {
     if (window.pywebview && pywebview.api && pywebview.api.open_full) pywebview.api.open_full();
     else window.open("/", "_blank");
@@ -21,7 +28,10 @@
   // is provided through its window.move endpoint when available.
   let dragging = false, startX = 0, startY = 0;
   const pet = document.getElementById("petWrap");
-  pet.addEventListener("mousedown", e => { dragging = true; startX = e.screenX; startY = e.screenY; });
+  pet.addEventListener("mousedown", e => {
+    if (e.button !== 0) return;
+    dragging = true; startX = e.screenX; startY = e.screenY;
+  });
   window.addEventListener("mouseup", () => { dragging = false; });
   window.addEventListener("mousemove", e => {
     if (!dragging || !window.pywebview || !pywebview.api || !pywebview.api.move) return;
