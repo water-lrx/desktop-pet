@@ -1,11 +1,17 @@
 import os
+import sys
+from app.desktop import build_parser, run_desktop
 
 import uvicorn
 
 from app import envfile
 
 
-def main() -> None:
+def main(argv=None) -> None:
+    args = build_parser().parse_args(argv)
+    if args.desktop:
+        run_desktop(port=args.port or 0, host=args.host, debug=args.debug)
+        return
     envfile.load()
     host = os.getenv("PET_HOST", "127.0.0.1")
     port = int(os.getenv("PET_PORT", "8000"))

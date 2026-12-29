@@ -1,0 +1,17 @@
+body.desktop-mode { background: transparent; overflow: hidden; user-select: none; }
+body.desktop-mode .app { display: block; padding: 0; margin: 0; width: 100%; height: 100vh; }
+body.desktop-mode .left { position: relative; padding: 6px; border: 0; border-radius: 14px; background: rgba(255,255,255,.88); }
+body.desktop-mode .pet-wrap { cursor: grab; }
+body.desktop-mode .pet-figure { height: 210px; }
+body.desktop-mode .bubble, body.desktop-mode .pet-status, body.desktop-mode .feed,
+body.desktop-mode .pomodoro, body.desktop-mode .right { display: none; }
+body.desktop-mode.expanded { overflow: auto; }
+body.desktop-mode.expanded .app { display: grid; padding: 10px; height: auto; }
+body.desktop-mode.expanded .left { padding: 12px; }
+body.desktop-mode.expanded .bubble, body.desktop-mode.expanded .pet-status,
+body.desktop-mode.expanded .feed, body.desktop-mode.expanded .pomodoro,
+body.desktop-mode.expanded .right { display: block; }
+.desktop-controls { position: fixed; right: 6px; top: 6px; z-index: 50; display: flex; gap: 4px; }
+.desktop-controls .btn { padding: 2px 6px; font-size: 11px; background: rgba(255,255,255,.9); }
+body.desktop-mode:not(.expanded) .desktop-controls { opacity: .25; }
+body.desktop-mode:not(.expanded) .desktop-controls:hover { opacity: 1; }

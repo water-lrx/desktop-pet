@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>桌面宠物</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/desktop.css">
 </head>
 <body>
 <div class="app">
@@ -114,6 +115,12 @@
     </div>
   </main>
 </div>
+<div id="desktopControls" class="desktop-controls" hidden>
+  <button type="button" class="btn" id="desktopExpand">展开</button>
+  <button type="button" class="btn" id="desktopFull">完整页面</button>
+  <button type="button" class="btn" id="desktopHide">隐藏</button>
+  <button type="button" class="btn danger" id="desktopExit">退出</button>
+</div>
 
 <div class="modal" id="detailModal" hidden>
   <div class="modal-box">
@@ -126,5 +133,6 @@
 </div>
 <script src="/holidays.js"></script>
 <script src="/app.js"></script>
+<script src="/desktop.js"></script>
 </body>
 </html>
