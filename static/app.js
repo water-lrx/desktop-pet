@@ -221,23 +221,123 @@ function fill(container, items, emptyText) {
   items.forEach((item) => container.appendChild(renderCard(item)));
 }
 
+let petQuestions = 0;
+let petQ1 = 0;
+let clockReminder = "";
+
 function updatePet(board) {
+  if (board) {
+    petQuestions = board.questions.length;
+    petQ1 = board.counts.Q1;
+  }
   const wrap = $("petWrap");
-  const questions = board.questions.length;
-  const q1 = board.counts.Q1;
-  if (questions > 0) {
+  if (petQuestions > 0) {
     wrap.dataset.state = "question";
-    $("bubble").textContent = "有 " + questions + " 件事我还没搞懂，回我一下？";
+    $("bubble").textContent = "有 " + petQuestions + " 件事我还没搞懂，回我一下？";
     $("petStatus").textContent = "状态：有待答问题";
-  } else if (q1 > 0) {
+  } else if (clockReminder) {
     wrap.dataset.state = "remind";
-    $("bubble").textContent = "Q1 有 " + q1 + " 件事，等你现在就做。";
+    $("bubble").textContent = clockReminder;
+    $("petStatus").textContent = "状态：番茄钟到点";
+  } else if (petQ1 > 0) {
+    wrap.dataset.state = "remind";
+    $("bubble").textContent = "Q1 有 " + petQ1 + " 件事，等你现在就做。";
     $("petStatus").textContent = "状态：Q1 有积压";
   } else {
     wrap.dataset.state = "idle";
     $("bubble").textContent = "有事就喂我～";
     $("petStatus").textContent = "状态：空闲";
   }
+}
+
+/* ---------- 番茄钟 ---------- */
+
+function initPomodoro() {
+  const key = "pet.pomodoro.v1";
+  const durations = { focus: 25 * 60000, rest: 5 * 60000 };
+  const toggle = $("clockToggle");
+  let timeout;
+
+  function ready(phase) {
+    return { phase, status: "ready", remaining: durations[phase] };
+  }
+
+  function restore() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(key));
+      if (saved && ["focus", "rest"].includes(saved.phase)) {
+        if (saved.status === "running" && Number.isSafeInteger(saved.end)) return saved;
+        if (saved.status === "paused" && Number.isSafeInteger(saved.remaining)
+            && saved.remaining > 0 && saved.remaining <= durations[saved.phase]) return saved;
+        if (saved.status === "finished" && saved.remaining === 0) return saved;
+        if (saved.status === "ready") return ready(saved.phase);
+      }
+    } catch (err) { /* 存储不可用时仍可在本页计时 */ }
+    return ready("focus");
+  }
+
+  let state = restore();
+
+  function change(next) {
+    state = next;
+    try {
+      localStorage.setItem(key, JSON.stringify(state));
+    } catch (err) { /* 仅在内存中保留 */ }
+    render();
+  }
+
+  function tick() {
+    const total = durations[state.phase];
+    const running = state.status === "running";
+    const ms = running ? Math.min(total, state.end - Date.now()) : state.remaining;
+    if (ms <= 0 && running) {
+      change({ phase: state.phase, status: "finished", remaining: 0 });
+      return;
+    }
+    const seconds = Math.ceil(ms / 1000);
+    const pad = (n) => String(n).padStart(2, "0");
+    $("countdown").textContent = pad(Math.floor(seconds / 60)) + ":" + pad(seconds % 60);
+    $("clockFill").style.width = (1 - ms / total) * 100 + "%";
+    if (running) timeout = setTimeout(tick, ms % 1000 || 1000);
+  }
+
+  function render() {
+    clearTimeout(timeout);
+    const focus = state.phase === "focus";
+    const finished = state.status === "finished";
+    $("pomodoro").dataset.phase = state.phase;
+    $("phase").textContent = (focus ? "专注" : "休息") + (state.status === "paused" ? " · 暂停" : "");
+    toggle.textContent = {
+      ready: "开始", running: "暂停", paused: "继续", finished: focus ? "开始休息" : "开始专注",
+    }[state.status];
+    clockReminder = finished ? (focus ? "专注完成，伸个懒腰休息 5 分钟吧～" : "休息结束，准备好再专注吧～") : "";
+    $("clockMessage").textContent = finished ? (focus ? "专注完成 · 接下来休息 5 分钟" : "休息结束 · 接下来专注 25 分钟") : "";
+    updatePet();
+    tick();
+  }
+
+  toggle.addEventListener("click", () => {
+    const now = Date.now();
+    if (state.status === "running") {
+      if (now >= state.end) return render();
+      const remaining = Math.min(durations[state.phase], state.end - now);
+      change({ phase: state.phase, status: "paused", remaining });
+      return;
+    }
+    const next = state.status === "finished" ? ready(state.phase === "focus" ? "rest" : "focus") : state;
+    change({ phase: next.phase, status: "running", end: now + next.remaining });
+  });
+  $("clockReset").addEventListener("click", () => change(ready(state.phase)));
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && state.status === "running") {
+      clearTimeout(timeout);
+      tick();
+    }
+  });
+  // 恢复已显示过的完成状态时不再触发读屏播报。
+  if (state.status === "finished") $("clockMessage").setAttribute("aria-live", "off");
+  render();
+  $("clockMessage").setAttribute("aria-live", "polite");
 }
 
 /* ---------- 日历 ---------- */
@@ -589,4 +689,5 @@ if (SpeechRecognition) {
   });
 }
 
+initPomodoro();
 refresh();
