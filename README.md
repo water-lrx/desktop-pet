@@ -50,6 +50,8 @@ python -m app
   左边色条是象限、前面的小字是类型，今天高亮，过期未完成的用红框提醒；
   上方一句概览说今天、明天、本周各有什么事。点某天看当天条目，点条目看详情，
   在详情里可以直接完成、归档、改象限或回答澄清问题。没有时间的条目不进日历，留在看板和全部条目里。
+  月历离线标注中国大陆 2026、2027 年放假（休）和调休上班（班）。点日期可查完整假期和补班日期，
+  不计入个人条目。其他年份仅区分普通周末。更新时在 `static/holidays.js` 按年附上国务院办公厅通知链接并添加安排。
 
 ## 判定规则（规则引擎，离线可用）
 
@@ -106,7 +108,7 @@ export PET_LLM_MODEL=模型名
 ```bash
 python -m pytest -q
 # 可选浏览器回归（需安装 playwright-core 和 Edge）
-node --test tests/feed.test.js tests/pomodoro.test.js
+node --test tests/feed.test.js tests/pomodoro.test.js tests/holidays.test.js
 ```
 
 `tests/test_rules.py` 覆盖时间解析、重要/不重要关键词、信息不足、象限映射和 LLM 回退；

@@ -333,7 +333,7 @@ body {
 .ov-text.none { color: var(--muted); }
 
 .cal-weekdays,
-.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
 
 .cal-weekdays span { text-align: center; color: var(--muted); font-size: 12px; padding-bottom: 2px; }
 
@@ -349,6 +349,7 @@ body {
   gap: 4px;
 }
 
+.cal-cell.weekend { background: var(--soft); }
 .cal-cell.blank { background: transparent; border-style: dashed; cursor: default; }
 .cal-cell:hover { border-color: var(--accent); }
 .cal-cell.today { border-color: var(--accent); background: var(--accent-soft); }
@@ -356,7 +357,14 @@ body {
 .cal-cell.selected { outline: 2px solid var(--accent); outline-offset: -1px; }
 .cal-cell.overdue { border-color: var(--q1); background: #fdf0ef; }
 
-.cal-num { font-size: 12px; color: var(--muted); }
+.cal-num { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); }
+.holiday-name, .holiday-mark { font-size: 12px; font-weight: 600; line-height: 1.4; }
+.holiday-mark { border-radius: 5px; padding: 0 3px; }
+.holiday-mark.rest { background: #ffe4c5; }
+.holiday-mark.work { background: #dcecea; }
+.holiday-name.rest, .holiday-mark.rest { color: #994708; }
+.holiday-name.work, .holiday-mark.work { color: #22605e; }
+.holiday-info { padding: 8px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 13px; }
 
 .cal-chips { display: flex; flex-direction: column; gap: 3px; }
 
@@ -468,6 +476,9 @@ body {
   .pomodoro .btn { padding-inline: 8px; }
   .cal-head { flex-wrap: wrap; }
   .cal-weekdays, .cal-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
-  .cal-cell { padding: 3px; }
+  .cal-cell { padding: 3px 1px; }
+  .cal-num, .holiday-name, .holiday-mark { font-size: 10px; }
+  .holiday-mark { padding-inline: 1px; }
+  .holiday-name { text-align: center; }
   .answer-row input { min-width: 0; }
 }

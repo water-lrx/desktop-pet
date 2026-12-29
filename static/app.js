@@ -453,6 +453,10 @@ function findItem(id) {
   return calendarItems().find((item) => item.id === id) || null;
 }
 
+function holidayLabel(holiday) {
+  return holiday.name + (holiday.mark === "休" ? "假期" : "调休上班");
+}
+
 function renderOverview(data) {
   const box = $("calOverview");
   box.textContent = "";
@@ -465,7 +469,9 @@ function renderOverview(data) {
     const section = pair[1];
     const row = el("div", "ov-row");
     row.appendChild(el("b", null, label + "："));
-    row.appendChild(el("span", section.count ? "ov-text" : "ov-text none", section.text));
+    const holiday = holidays.get(section.date);
+    const text = holiday ? holidayLabel(holiday) + " · " + (section.count ? section.text : "无个人安排") : section.text;
+    row.appendChild(el("span", section.count || holiday ? "ov-text" : "ov-text none", text));
     box.appendChild(row);
   });
 }
@@ -505,7 +511,18 @@ function renderCalendar(data) {
     if (key === selectedDay) cell.classList.add("selected");
     const overdue = key < data.today && items.some(isPending);
     if (overdue) cell.classList.add("overdue");
-    cell.appendChild(el("div", "cal-num", String(day)));
+    const num = el("div", "cal-num", String(day));
+    cell.appendChild(num);
+    const holiday = holidays.get(key);
+    if (holiday) {
+      const kind = holiday.mark === "休" ? "rest" : "work";
+      num.appendChild(el("span", "holiday-mark " + kind, holiday.mark));
+      const name = el("div", "holiday-name " + kind, holiday.name);
+      name.title = holidayLabel(holiday) + " · " + holiday.details;
+      cell.appendChild(name);
+    } else if ((lead + day - 1) % 7 >= 5) {
+      cell.classList.add("weekend");
+    }
     const chips = el("div", "cal-chips");
     items.forEach((item) => chips.appendChild(renderChip(item, overdue && isPending(item))));
     cell.appendChild(chips);
@@ -530,8 +547,15 @@ function renderDayPanel() {
 
   const list = $("calDayList");
   list.textContent = "";
+  const holiday = holidays.get(selectedDay);
+  if (holiday) {
+    const info = el("div", "holiday-info");
+    info.appendChild(el("strong", null, holidayLabel(holiday)));
+    info.appendChild(el("div", null, holiday.details));
+    list.appendChild(info);
+  }
   if (!items.length) {
-    list.appendChild(el("div", "empty", "这天没有安排。"));
+    list.appendChild(el("div", "empty", holiday ? "这天没有个人安排。" : "这天没有安排。"));
     return;
   }
   const overdue = selectedDay < calData.today;
