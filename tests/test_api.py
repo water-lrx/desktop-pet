@@ -151,7 +151,9 @@ def test_static_page_is_served(client):
     resp = client.get("/")
     assert resp.status_code == 200
     assert "四象限看板" in resp.text
-    assert "<svg" in resp.text
+    assert "/pet/idle.png" in resp.text
+    assert "/pet/question.png" in resp.text
+    assert "/pet/remind.png" in resp.text
 
 
 def test_llm_failure_still_answers(client, llm_broken):

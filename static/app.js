@@ -16,6 +16,7 @@ const STATUS_TEXT = {
 const QUADRANTS = ["Q1", "Q2", "Q3", "Q4"];
 const LABELS = { Q1: "重要且紧急", Q2: "重要不紧急", Q3: "紧急不重要", Q4: "不重要不紧急" };
 const ACTIONS = { Q1: "立即做", Q2: "排进日程、定时间", Q3: "尽量委托或压缩", Q4: "归档或放弃" };
+const PENDING_STATUS = ["inbox", "needs_info", "active"];
 
 const $ = (id) => document.getElementById(id);
 const feedForm = $("feedForm");
@@ -26,6 +27,10 @@ const voiceBtn = $("voiceBtn");
 
 let pending = null;
 let filterStatus = "";
+let calMonth = null;
+let calData = null;
+let selectedDay = null;
+let detailId = null;
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -48,6 +53,10 @@ function fmtSize(bytes) {
 function fmtDue(value) {
   if (!value) return "";
   return value.replace("T", " ").slice(0, 16);
+}
+
+function isPending(item) {
+  return PENDING_STATUS.indexOf(item.status) !== -1;
 }
 
 async function request(method, url, body) {
@@ -231,9 +240,152 @@ function updatePet(board) {
   }
 }
 
+/* ---------- 日历 ---------- */
+
+function calendarItems() {
+  if (!calData) return [];
+  return Object.keys(calData.days).reduce((all, key) => all.concat(calData.days[key]), []);
+}
+
+function findItem(id) {
+  return calendarItems().find((item) => item.id === id) || null;
+}
+
+function renderOverview(data) {
+  const box = $("calOverview");
+  box.textContent = "";
+  [
+    ["今天", data.overview.today],
+    ["明天", data.overview.tomorrow],
+    ["本周", data.overview.week],
+  ].forEach((pair) => {
+    const label = pair[0];
+    const section = pair[1];
+    const row = el("div", "ov-row");
+    row.appendChild(el("b", null, label + "："));
+    row.appendChild(el("span", section.count ? "ov-text" : "ov-text none", section.text));
+    box.appendChild(row);
+  });
+}
+
+function renderChip(item, overdue) {
+  const chip = el("button", "cal-chip " + (item.quadrant || "none"));
+  chip.type = "button";
+  chip.dataset.entry = item.id;
+  if (!isPending(item)) chip.classList.add("settled");
+  if (overdue) chip.classList.add("overdue");
+  chip.appendChild(el("span", "chip-kind", item.kind || "未定"));
+  chip.appendChild(el("span", "chip-title", item.title || "（未命名）"));
+  return chip;
+}
+
+function renderCalendar(data) {
+  calData = data;
+  $("calTitle").textContent = data.month.replace("-", " 年 ") + " 月";
+  renderOverview(data);
+
+  const parts = data.month.split("-").map(Number);
+  const year = parts[0];
+  const month = parts[1];
+  const lead = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+  const total = new Date(year, month, 0).getDate();
+
+  const grid = $("calGrid");
+  grid.textContent = "";
+  for (let i = 0; i < lead; i++) grid.appendChild(el("div", "cal-cell blank"));
+
+  for (let day = 1; day <= total; day++) {
+    const key = data.month + "-" + String(day).padStart(2, "0");
+    const items = data.days[key] || [];
+    const cell = el("div", "cal-cell");
+    cell.dataset.date = key;
+    if (key === data.today) cell.classList.add("today");
+    if (key === selectedDay) cell.classList.add("selected");
+    const overdue = key < data.today && items.some(isPending);
+    if (overdue) cell.classList.add("overdue");
+    cell.appendChild(el("div", "cal-num", String(day)));
+    const chips = el("div", "cal-chips");
+    items.forEach((item) => chips.appendChild(renderChip(item, overdue && isPending(item))));
+    cell.appendChild(chips);
+    grid.appendChild(cell);
+  }
+
+  const tail = (7 - ((lead + total) % 7)) % 7;
+  for (let i = 0; i < tail; i++) grid.appendChild(el("div", "cal-cell blank"));
+
+  renderDayPanel();
+}
+
+function renderDayPanel() {
+  const panel = $("calDayPanel");
+  if (!selectedDay || !calData) {
+    panel.hidden = true;
+    return;
+  }
+  const items = calData.days[selectedDay] || [];
+  panel.hidden = false;
+  $("calDayTitle").textContent = selectedDay + " 的条目（" + items.length + "）";
+
+  const list = $("calDayList");
+  list.textContent = "";
+  if (!items.length) {
+    list.appendChild(el("div", "empty", "这天没有安排。"));
+    return;
+  }
+  const overdue = selectedDay < calData.today;
+  items.forEach((item) => {
+    const row = el("button", "cal-row " + (item.quadrant || "none"));
+    row.type = "button";
+    row.dataset.entry = item.id;
+    if (!isPending(item)) row.classList.add("settled");
+    if (overdue && isPending(item)) row.classList.add("overdue");
+
+    const tags = el("div", "tags");
+    if (item.quadrant) tags.appendChild(el("span", "tag " + item.quadrant, item.quadrant));
+    if (item.kind) tags.appendChild(el("span", "tag", item.kind));
+    tags.appendChild(el("span", "tag status-" + item.status, STATUS_TEXT[item.status] || item.status));
+    row.appendChild(tags);
+    row.appendChild(el("div", "cal-row-title", item.title || "（未命名）"));
+    row.appendChild(el("div", "cal-row-due", fmtDue(item.due_at)));
+    list.appendChild(row);
+  });
+}
+
+function openDetail(id) {
+  const item = findItem(id);
+  if (!item) return;
+  detailId = id;
+  const body = $("detailBody");
+  body.textContent = "";
+  body.appendChild(renderCard(item));
+  $("detailModal").hidden = false;
+}
+
+function closeDetail() {
+  detailId = null;
+  $("detailModal").hidden = true;
+}
+
+function shiftMonth(delta) {
+  const base = calData ? calData.month : null;
+  const now = new Date();
+  const parts = base ? base.split("-").map(Number) : [now.getFullYear(), now.getMonth() + 1];
+  const target = new Date(parts[0], parts[1] - 1 + delta, 1);
+  calMonth = target.getFullYear() + "-" + String(target.getMonth() + 1).padStart(2, "0");
+  selectedDay = null;
+  refresh();
+}
+
+/* ---------- 刷新 ---------- */
+
 async function refresh() {
   const query = filterStatus ? "?status=" + encodeURIComponent(filterStatus) : "";
-  const [board, list] = await Promise.all([request("GET", "/api/board"), request("GET", "/api/entries" + query)]);
+  const calQuery = calMonth ? "?month=" + encodeURIComponent(calMonth) : "";
+  const [board, list, cal] = await Promise.all([
+    request("GET", "/api/board"),
+    request("GET", "/api/entries" + query),
+    request("GET", "/api/calendar" + calQuery),
+  ]);
   updatePet(board);
 
   const boardEl = $("board");
@@ -256,6 +408,12 @@ async function refresh() {
   $("questionsCount").textContent = board.questions.length;
   fill($("questionsList"), board.questions, "");
   fill($("entryList"), list.items, "还没有条目，喂我一点东西试试。");
+
+  renderCalendar(cal);
+  if (detailId !== null) {
+    if (findItem(detailId)) openDetail(detailId);
+    else closeDetail();
+  }
 }
 
 /* ---------- 交互 ---------- */
@@ -263,13 +421,33 @@ async function refresh() {
 document.addEventListener("click", async (event) => {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
+
+  const entryTrigger = target.closest("[data-entry]");
+  if (entryTrigger) {
+    openDetail(Number(entryTrigger.dataset.entry));
+    return;
+  }
+
+  const cell = target.closest(".cal-cell[data-date]");
+  if (cell) {
+    selectedDay = cell.dataset.date;
+    renderCalendar(calData);
+    return;
+  }
+
+  if (target === $("detailModal")) {
+    closeDetail();
+    return;
+  }
+
   const act = target.dataset.act;
   if (!act) return;
   const id = target.dataset.id;
 
   try {
     if (act === "answer") {
-      const input = document.querySelector('input[data-answer-for="' + id + '"]');
+      const card = target.closest(".card");
+      const input = card ? card.querySelector("input[data-answer-for]") : null;
       const answer = input ? input.value.trim() : "";
       if (!answer) return;
       await request("PATCH", "/api/entries/" + id, { answer: answer });
@@ -299,10 +477,15 @@ document.addEventListener("change", async (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && detailId !== null) {
+    closeDetail();
+    return;
+  }
   if (!(event.target instanceof HTMLInputElement)) return;
   if (event.key === "Enter" && event.target.dataset.answerFor) {
     event.preventDefault();
-    const button = document.querySelector('button[data-act="answer"][data-id="' + event.target.dataset.answerFor + '"]');
+    const card = event.target.closest(".card");
+    const button = card ? card.querySelector('button[data-act="answer"]') : null;
     if (button) button.click();
   }
 });
@@ -349,6 +532,23 @@ $("filters").addEventListener("click", (event) => {
   document.querySelectorAll("#filters .chip").forEach((chip) => chip.classList.toggle("active", chip === target));
   refresh();
 });
+
+$("viewSwitch").addEventListener("click", (event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || target.dataset.view === undefined) return;
+  document.querySelectorAll("#viewSwitch .chip").forEach((chip) => chip.classList.toggle("active", chip === target));
+  $("boardView").hidden = target.dataset.view !== "board";
+  $("calendarView").hidden = target.dataset.view !== "calendar";
+});
+
+$("calPrev").addEventListener("click", () => shiftMonth(-1));
+$("calNext").addEventListener("click", () => shiftMonth(1));
+$("calToday").addEventListener("click", () => {
+  calMonth = null;
+  selectedDay = null;
+  refresh();
+});
+$("detailClose").addEventListener("click", closeDetail);
 
 /* ---------- 语音输入 ---------- */
 

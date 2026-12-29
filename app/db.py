@@ -113,6 +113,15 @@ def list_entries(status: Optional[str] = None, quadrant: Optional[str] = None) -
     return [_row(r) for r in rows]
 
 
+def list_with_due() -> List[Dict[str, Any]]:
+    """有 due_at 的条目，日历用。"""
+    with connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM entry WHERE due_at IS NOT NULL AND due_at != '' ORDER BY id DESC"
+        ).fetchall()
+    return [_row(r) for r in rows]
+
+
 def update(entry_id: int, changes: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     if not changes:
         return get(entry_id)

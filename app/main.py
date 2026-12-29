@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from typing import Any, Dict, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
-from app import db, engine, llm
+from app import calendar_view, db, engine, llm
 from app.models import EntryIn, EntryPatch
 from app.rules import QUADRANT_ACTION, QUADRANT_LABEL, quadrant_of
 
@@ -73,6 +74,16 @@ def get_board() -> Dict[str, Any]:
     data["labels"] = QUADRANT_LABEL
     data["actions"] = QUADRANT_ACTION
     return data
+
+
+@app.get("/api/calendar")
+def get_calendar(month: Optional[str] = None) -> Dict[str, Any]:
+    today = date.today()
+    try:
+        first = calendar_view.parse_month(month, today)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return calendar_view.build(first, today)
 
 
 @app.patch("/api/entries/{entry_id}")

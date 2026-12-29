@@ -21,6 +21,9 @@ python -m app
 
 然后打开 <http://127.0.0.1:8000>。
 
+`python -m app` 启动时会读项目根目录的 `.env`（没有这个文件就什么都不做），
+把里面还没出现在环境里的键补上；已经导出的环境变量优先，不会被 `.env` 覆盖。
+
 可选环境变量：
 
 | 变量 | 默认 | 说明 |
@@ -39,6 +42,10 @@ python -m app
   喂音频文件时不转写，宠物会直接问"我听不了这段语音，能用一句话说下内容吗"。
 - **待确认**：看不出要做什么时，宠物会提问，在卡片里回答即可，回答后连同原文一起重新判定。
 - **改象限**：卡片上的下拉框可以手动覆盖象限，覆盖过的条目标"人工调整"。
+- **日历**：右上角在 看板 / 日历 之间切换。月视图把有时间点的条目按日期摆出来，
+  左边色条是象限、前面的小字是类型，今天高亮，过期未完成的用红框提醒；
+  上方一句概览说今天、明天、本周各有什么事。点某天看当天条目，点条目看详情，
+  在详情里可以直接完成、归档、改象限或回答澄清问题。没有时间的条目不进日历，留在看板和全部条目里。
 
 ## 判定规则（规则引擎，离线可用）
 
@@ -76,6 +83,8 @@ export PET_LLM_MODEL=模型名
 并在 `reason` 里注明"已回退规则引擎"，`engine` 字段如实写 `rules`。
 `GET /api/health` 会告诉你当前是哪个引擎。
 
+这三个变量也可以直接写在项目根目录的 `.env` 里（该文件已被 gitignore，密钥不要提交）。
+
 ## 接口
 
 | 方法 | 路径 | 说明 |
@@ -84,6 +93,7 @@ export PET_LLM_MODEL=模型名
 | POST | `/api/entries` | 喂入。body: `{text, source_type, source_ref?, attachment?}`，`source_type` ∈ text/link/file/voice |
 | GET | `/api/entries?status=&quadrant=` | 列表 |
 | GET | `/api/board` | 四象限聚合 + 待答问题 + 各象限计数 |
+| GET | `/api/calendar?month=YYYY-MM` | 日历。`days` 按本地日期分组，只含有 `due_at` 的条目；`overview` 给今天/明天/本周概览 |
 | PATCH | `/api/entries/{id}` | 可改 `status`；写 `answer` 触发重新判定；覆盖 `importance`/`urgency`/`quadrant`（置 `manual_override`） |
 | DELETE | `/api/entries/{id}` | 删除 |
 
@@ -94,13 +104,16 @@ python -m pytest -q
 ```
 
 `tests/test_rules.py` 覆盖时间解析、重要/不重要关键词、信息不足、象限映射和 LLM 回退；
-`tests/test_api.py` 覆盖 喂入 → 列表 → 回答 → 重新判定 → 完成 的完整流程，以及人工覆盖、删除、参数校验。
+`tests/test_api.py` 覆盖 喂入 → 列表 → 回答 → 重新判定 → 完成 的完整流程，以及人工覆盖、删除、参数校验；
+`tests/test_envfile.py` 覆盖 `.env` 读取；`tests/test_calendar.py` 覆盖日历分组、本地时区归组和概览。
 
 ## 目录
 
 ```
-app/        后端（rules.py 规则引擎、llm.py LLM 后端、engine.py 调度、db.py 存储、main.py 接口）
-static/     前端（原生 HTML/CSS/JS，内联 SVG 宠物，无任何外链资源）
+app/        后端（rules.py 规则引擎、llm.py LLM 后端、engine.py 调度、db.py 存储、
+            calendar_view.py 日历分组、envfile.py .env 读取、main.py 接口）
+static/     前端（原生 HTML/CSS/JS，无任何外链资源）
+static/pet/ 三态宠物图（idle.png 待机、question.png 疑问、remind.png 提醒）
 tests/      pytest
 data/       SQLite 数据（已 gitignore）
 ```
@@ -110,4 +123,6 @@ data/       SQLite 数据（已 gitignore）
 - 语音只做浏览器实时听写，不转写音频文件。
 - 规则引擎是中文关键词表，换语言要重写词表。
 - 二进制文件只登记文件名和大小，看不到内容。
-- LLM 后端只做了失败回退的验证（接口地址不可达时能正常回退），没有用真实模型跑过。
+- 日历只显示有 `due_at` 的条目；跨月的相邻日期格子不显示别的月份的条目。
+- LLM 后端已用真实模型（DeepSeek）跑过任务、日程、想法、资料、有无时间线索和信息不足这几类输入，
+  结构都符合 schema；提问尺度对齐规则引擎（只在看不出要做什么时问，链接和文件直接算资料）。
