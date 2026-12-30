@@ -11,8 +11,10 @@ def test_update_latest_and_available(monkeypatch):
         def __exit__(self, *args): pass
         def read(self): return self.data
     monkeypatch.setenv("UPDATE_GITHUB_REPO", "owner/repo")
-    monkeypatch.setattr(version.urllib.request, "urlopen", lambda request, timeout: Response(b'{"tag_name":"v0.1.0","body":"same","html_url":"https://github.com/o/r/releases/tag/v0.1.0"}'))
-    assert version.check_update()["status"] == "latest"
+    monkeypatch.setattr(version.urllib.request, "urlopen", lambda request, timeout: Response(b'{"tag_name":"v0.1.0","body":"same","html_url":"https://github.com/o/r/releases/tag/v0.1.0","assets":[{"name":"DesktopPet.zip","browser_download_url":"https://example.test/DesktopPet.zip","size":12,"content_type":"application/zip"}]}'))
+    latest = version.check_update()
+    assert latest["status"] == "latest"
+    assert latest["assets"][0]["url"] == "https://example.test/DesktopPet.zip"
     monkeypatch.setattr(version.urllib.request, "urlopen", lambda request, timeout: Response(b'{"tag_name":"v0.2.0","body":"new","html_url":"https://github.com/o/r/releases/tag/v0.2.0"}'))
     assert version.check_update()["status"] == "available"
 
