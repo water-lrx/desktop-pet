@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import ctypes
+import os
 import socket
 import threading
 import time
@@ -9,6 +11,33 @@ import urllib.request
 from typing import Optional
 
 import uvicorn
+
+
+class DesktopInstanceLock:
+    """Windows mutex used only by desktop mode, leaving the normal web server alone."""
+
+    _name = "Local\\DesktopPet.desktop"
+
+    def __init__(self) -> None:
+        self._handle = None
+
+    def acquire(self) -> bool:
+        if os.name != "nt":
+            return True
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        handle = kernel32.CreateMutexW(None, False, self._name)
+        if not handle:
+            return False
+        self._handle = handle
+        if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+            self.release()
+            return False
+        return True
+
+    def release(self) -> None:
+        if self._handle:
+            ctypes.WinDLL("kernel32", use_last_error=True).CloseHandle(self._handle)
+            self._handle = None
 
 
 def find_free_port(host: str = "127.0.0.1") -> int:
@@ -113,6 +142,10 @@ class DesktopApi:
 
 def run_desktop(port: int = 0, host: str = "127.0.0.1", debug: bool = False) -> None:
     """Start the API in-process and block in the native window event loop."""
+    # Keep the handle alive for the process lifetime. Windows closes it on exit.
+    instance_lock = DesktopInstanceLock()
+    if not instance_lock.acquire():
+        return
     try:
         import webview
     except ImportError as exc:
