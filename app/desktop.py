@@ -13,6 +13,8 @@ from typing import Optional
 
 import uvicorn
 
+from app import skins
+
 
 class DesktopInstanceLock:
     """Windows mutex used only by desktop mode, leaving the normal web server alone."""
@@ -138,6 +140,22 @@ class DesktopApi:
         self._anchor = None
         self._size = PET_SIZE
         self._pose = "idle"
+        self._frames = skins.frames(skins.current()) if winforms else {}
+
+    def refresh_skin(self):
+        if not self._winforms:
+            return
+        from System import Action
+        from app.layered import paint
+        form = self._window.native
+        frames = skins.frames(skins.current())
+
+        def update():
+            self._frames = frames
+            if self._size == PET_SIZE and form.Visible:
+                paint(form.Handle.ToInt32(), form.Width, form.Height, frames[self._pose])
+
+        form.Invoke(Action(update))
 
     def pose(self, state):
         if not self._winforms or state not in ("idle", "question", "remind"):
@@ -150,7 +168,7 @@ class DesktopApi:
             if state != self._pose:
                 self._pose = state
                 if self._size == PET_SIZE and form.Visible:
-                    paint(form.Handle.ToInt32(), form.Width, form.Height, PET_DIR / (state + ".png"))
+                    paint(form.Handle.ToInt32(), form.Width, form.Height, self._frames[state])
 
         form.Invoke(Action(update))
 
@@ -229,7 +247,7 @@ class DesktopApi:
                 paint(hwnd, width, height, None)
             form.SetBounds(x, y, width, height)
             if size == PET_SIZE:
-                paint(hwnd, width, height, PET_DIR / (self._pose + ".png"))
+                paint(hwnd, width, height, self._frames[self._pose])
             self._size = size
             if show:
                 form.Show()

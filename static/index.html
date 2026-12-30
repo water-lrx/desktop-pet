@@ -6,6 +6,7 @@
 <title>桌面宠物</title>
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/desktop.css">
+<link rel="stylesheet" href="/skins.css">
 </head>
 <body>
 <div class="app">
@@ -61,6 +62,7 @@
     <div class="view-switch" id="viewSwitch">
       <button type="button" class="chip active" data-view="board">看板</button>
       <button type="button" class="chip" data-view="calendar">日历</button>
+      <button type="button" class="btn" id="skinOpen" aria-haspopup="dialog">换形象</button>
     </div>
 
     <div id="boardView">
@@ -132,8 +134,14 @@
     <div id="detailBody"></div>
   </div>
 </div>
+<dialog id="skinShop" aria-labelledby="skinHeading">
+  <header><h2 id="skinHeading">换形象</h2><button class="btn" id="skinClose">关闭</button></header>
+  <div id="skinList"></div>
+  <div id="skinMessage" role="status"></div>
+</dialog>
 <script src="/holidays.js"></script>
 <script src="/app.js"></script>
 <script src="/desktop.js"></script>
+<script src="/skins.js"></script>
 </body>
 </html>

@@ -2,6 +2,7 @@
 import ctypes as c
 from ctypes import wintypes as w
 import struct
+from io import BytesIO
 from functools import lru_cache
 
 from PIL import Image, ImageChops
@@ -30,7 +31,7 @@ user.UpdateLayeredWindow.argtypes = [
 @lru_cache(maxsize=9)
 def _pixels(path, width, height):
     # Resample already-premultiplied channels, including the thin whiskers.
-    with Image.open(path) as source:
+    with Image.open(BytesIO(path) if isinstance(path, bytes) else path) as source:
         size = (round(source.width * height / source.height), height)
         pose = source.convert("RGBa").resize(size, Image.Resampling.LANCZOS)
     # Lanczos can overshoot on high-contrast edges. Keep RGB <= alpha,

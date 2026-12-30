@@ -42,7 +42,7 @@
   };
   document.getElementById("desktopExit").onclick = () => window.pywebview?.api.exit();
   window.addEventListener("keydown", event => {
-    if (event.key === "Escape" && mode !== "pet") display("pet");
+    if (event.key === "Escape" && mode !== "pet" && !document.getElementById("skinShop").open) display("pet");
   });
 
   window.addEventListener("pet-open", () => display("quick"));

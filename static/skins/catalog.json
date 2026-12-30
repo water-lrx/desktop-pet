@@ -1,0 +1,14 @@
+{
+  "mist": {
+    "name": "雾蓝",
+    "sha256": "935e89231d64791bf0ffb15550937be7431f2158e98a0703b514febd3db69e28"
+  },
+  "peach": {
+    "name": "桃酥",
+    "sha256": "21a467a192af2b94e6d6d8e2c3be17b3d9290e8f7719f02281895d8087024495"
+  },
+  "mint": {
+    "name": "青团",
+    "sha256": "ed4fe13494f754de30dde94bf13303986677006cea7feec3d1fb83ec884d0be1"
+  }
+}

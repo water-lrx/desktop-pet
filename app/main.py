@@ -7,7 +7,7 @@ from typing import Any, Dict, Optional
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
-from app import calendar_view, db, engine, llm
+from app import calendar_view, db, engine, llm, skins
 from app.models import EntryIn, EntryPatch
 from app.rules import QUADRANT_ACTION, QUADRANT_LABEL, quadrant_of
 
@@ -170,4 +170,5 @@ def delete_entry(entry_id: int) -> Dict[str, Any]:
     return {"deleted": entry_id}
 
 
+app.include_router(skins.router)
 app.mount("/", StaticFiles(directory=str(BASE_DIR / "static"), html=True), name="static")
