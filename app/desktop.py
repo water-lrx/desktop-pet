@@ -8,6 +8,7 @@ import socket
 import threading
 import time
 import urllib.request
+from pathlib import Path
 from typing import Optional
 
 import uvicorn
@@ -18,26 +19,43 @@ class DesktopInstanceLock:
 
     _name = "Local\\DesktopPet.desktop"
 
-    def __init__(self) -> None:
-        self._handle = None
-
     def acquire(self) -> bool:
         if os.name != "nt":
             return True
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        handle = kernel32.CreateMutexW(None, False, self._name)
-        if not handle:
-            return False
-        self._handle = handle
+        from ctypes import wintypes as wt
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateMutexW.argtypes = (wt.LPVOID, wt.BOOL, wt.LPCWSTR)
+        kernel.CreateEventW.argtypes = (wt.LPVOID, wt.BOOL, wt.BOOL, wt.LPCWSTR)
+        kernel.CreateMutexW.restype = kernel.CreateEventW.restype = wt.HANDLE
+        kernel.SetEvent.argtypes = kernel.CloseHandle.argtypes = (wt.HANDLE,)
+        kernel.WaitForSingleObject.argtypes = (wt.HANDLE, wt.DWORD)
+        self.kernel = kernel
+        name = os.getenv("PET_DESKTOP_INSTANCE") or self._name
+        # Create the auto-reset event first so even a launch during startup is queued.
+        self.event = kernel.CreateEventW(None, False, False, name + ".show")
+        if not self.event:
+            raise ctypes.WinError(ctypes.get_last_error())
+        self.handle = kernel.CreateMutexW(None, False, name)
+        if not self.handle:
+            error = ctypes.get_last_error()
+            kernel.CloseHandle(self.event)
+            raise ctypes.WinError(error)
         if ctypes.get_last_error() == 183:  # ERROR_ALREADY_EXISTS
+            kernel.SetEvent(self.event)
             self.release()
             return False
         return True
 
-    def release(self) -> None:
-        if self._handle:
-            ctypes.WinDLL("kernel32", use_last_error=True).CloseHandle(self._handle)
-            self._handle = None
+    def listen(self, restore, stop):
+        if os.name == "nt":
+            while not stop.is_set():
+                if self.kernel.WaitForSingleObject(self.event, 250) == 0:
+                    restore()
+
+    def release(self):
+        if os.name == "nt":
+            self.kernel.CloseHandle(self.handle)
+            self.kernel.CloseHandle(self.event)
 
 
 def find_free_port(host: str = "127.0.0.1") -> int:
@@ -107,11 +125,77 @@ def _reminder_loop(base_url: str, stop: threading.Event) -> None:
             continue
 
 
+PET_SIZE = (106, 128)
+PET_DIR = Path(__file__).resolve().parent.parent / "static/pet"
+
+
+def _pet_region(width, height):
+    """Clip the native hit area to the combined silhouettes of all three poses."""
+    from PIL import Image, ImageChops
+    from System.Drawing import Rectangle, Region
+
+    mask = Image.new("L", (width, height))
+    for pose in ("idle", "question", "remind"):
+        with Image.open(PET_DIR / (pose + ".png")) as image:
+            w = round(image.width * height / image.height)
+            layer = Image.new("L", mask.size)
+            layer.paste(image.getchannel("A").resize((w, height)), ((width - w) // 2, 0))
+            mask = ImageChops.lighter(mask, layer)
+    region = Region()
+    region.MakeEmpty()
+    for y in range(height):
+        span = mask.crop((0, y, width, y + 1)).getbbox()
+        if span:
+            region.Union(Rectangle(span[0], y, span[2] - span[0], 1))
+    return region
+
+
 class DesktopApi:
     """Small bridge used by desktop.js, kept independent for easy mocking."""
-    def __init__(self, window):
+    def __init__(self, window, *, winforms=False):
+        self._winforms = winforms
         # pywebview recursively inspects public attributes, including native WinForms objects.
         self._window = window
+        self._anchor = None
+        self._size = PET_SIZE
+
+    def _restore(self):
+        if self._winforms:
+            self._layout(self._size, show=True)
+        else:
+            self._window.show()
+
+    def _layout(self, size, show=False):
+        from System import Action
+        from System.Windows.Forms import Screen, FormWindowState
+        form = self._window.native
+
+        def apply():
+            if show:
+                form.WindowState = FormWindowState.Normal
+            if self._size == PET_SIZE or self._anchor is None:
+                self._anchor = form.Location
+            area = Screen.FromPoint(self._anchor).WorkingArea
+            scale = ctypes.windll.user32.GetDpiForWindow(form.Handle.ToInt32()) / 96 or 1
+            width = min(round(size[0] * scale), area.Width)
+            height = min(round(size[1] * scale), area.Height)
+            x = max(area.Left, min(self._anchor.X, area.Right - width))
+            y = max(area.Top, min(self._anchor.Y, area.Bottom - height))
+            form.SetBounds(x, y, width, height)
+            try:
+                form.Region = _pet_region(width, height) if size == PET_SIZE else None
+            except (ImportError, OSError):
+                # A missing optional tray/image backend must not disable recovery.
+                form.Region = None
+            self._size = size
+            if show:
+                form.Show()
+                form.TopMost = True
+                form.BringToFront()
+                form.Activate()
+                ctypes.windll.user32.SetForegroundWindow(form.Handle.ToInt32())
+
+        form.Invoke(Action(apply))
 
     def hide(self):
         self._window.hide()
@@ -120,7 +204,9 @@ class DesktopApi:
         self._window.destroy()
 
     def resize(self, width: int, height: int):
-        """Resize in place. Some WebView2 builds recenter on resize, so restore x/y."""
+        if self._winforms:
+            self._layout((int(width), int(height)))
+            return
         try:
             x, y = self._window.x, self._window.y
             self._window.resize(int(width), int(height))
@@ -132,17 +218,12 @@ class DesktopApi:
             except Exception:
                 pass
 
-    def open_full(self):
-        self.resize(1180, 820)
-        self._window.load_url(self.full_url)
-
     def notify(self, message: str):
         _beep()
 
 
 def run_desktop(port: int = 0, host: str = "127.0.0.1", debug: bool = False) -> None:
     """Start the API in-process and block in the native window event loop."""
-    # Keep the handle alive for the process lifetime. Windows closes it on exit.
     instance_lock = DesktopInstanceLock()
     if not instance_lock.acquire():
         return
@@ -157,20 +238,31 @@ def run_desktop(port: int = 0, host: str = "127.0.0.1", debug: bool = False) -> 
     reminder_stop = threading.Event()
     threading.Thread(target=_reminder_loop, args=(server.url, reminder_stop),
                      name="pet-reminders", daemon=True).start()
-    api = DesktopApi(None)
-    api.full_url = server.url + "/"
+    api = DesktopApi(None, winforms=os.name == "nt")
     window = webview.create_window(
-        "桌面宠物", server.url + "/index.html?desktop=1", width=300, height=360,
-        frameless=True, easy_drag=False, transparent=True, on_top=True, resizable=True, js_api=api,
+        "桌面宠物", server.url + "/index.html?desktop=1", width=PET_SIZE[0], height=PET_SIZE[1], min_size=(1, 1),
+        frameless=True, easy_drag=False, transparent=True, on_top=True, resizable=False, js_api=api,
     )
     api._window = window
+
+    listener = threading.Thread(
+        target=instance_lock.listen, args=(api._restore, reminder_stop), name="pet-restore", daemon=True,
+    )
+
+    def ready():
+        api.resize(*PET_SIZE)
+        if not listener.is_alive():
+            listener.start()
+
+    window.events.loaded += ready
+
     tray = None
     try:
         import pystray
         from PIL import Image
-        image = Image.open(__import__("pathlib").Path(__file__).parent.parent / "static/pet/idle.png")
+        image = Image.open(PET_DIR / "idle.png")
         tray = pystray.Icon("desktop-pet", image, "桌面宠物", pystray.Menu(
-            pystray.MenuItem("显示窗口", lambda icon, item: window.show()),
+            pystray.MenuItem("显示窗口", lambda icon, item: api._restore(), default=True),
             pystray.MenuItem("退出", lambda icon, item: window.destroy()),
         ))
         threading.Thread(target=tray.run, name="pet-tray", daemon=True).start()
@@ -183,6 +275,9 @@ def run_desktop(port: int = 0, host: str = "127.0.0.1", debug: bool = False) -> 
         if tray:
             tray.stop()
         server.stop()
+        if listener.is_alive():
+            listener.join(timeout=1)
+        instance_lock.release()
         _beep()
 
 

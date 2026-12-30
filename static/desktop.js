@@ -2,32 +2,58 @@
   if (new URLSearchParams(location.search).get("desktop") !== "1") return;
   document.body.classList.add("desktop-mode");
   const controls = document.getElementById("desktopControls");
-  controls.hidden = false;
-  const expand = document.getElementById("desktopExpand");
-  expand.onclick = () => {
-    const expanded = !document.body.classList.contains("expanded");
-    document.body.classList.toggle("expanded", expanded);
-    expand.textContent = expanded ? "收起" : "展开";
-    if (window.pywebview && pywebview.api && pywebview.api.resize) {
-      pywebview.api.resize(expanded ? 1120 : 300, expanded ? 840 : 360);
-    }
-  };
-  document.getElementById("desktopFull").onclick = () => {
-    if (window.pywebview && pywebview.api && pywebview.api.open_full) pywebview.api.open_full();
-    else window.open("/", "_blank");
-  };
-  document.getElementById("desktopHide").onclick = () => {
-    if (window.pywebview && pywebview.api && pywebview.api.hide) pywebview.api.hide();
-    else document.body.style.visibility = "hidden";
-  };
-  document.getElementById("desktopExit").onclick = () => {
-    if (window.pywebview && pywebview.api && pywebview.api.exit) pywebview.api.exit();
-    else window.close();
-  };
-  // Use one native drag handler, confined to the pet so inputs stay selectable.
   const pet = document.getElementById("petWrap");
+  const back = document.getElementById("desktopExpand");
+  const full = document.getElementById("desktopFull");
+  const sizes = { pet: [106, 128], quick: [372, 428], full: [1120, 820] };
+  let mode = "pet";
+  let pending = Promise.resolve();
+
+  function display(next) {
+    if (next === "pet" && !document.getElementById("detailModal").hidden) {
+      document.getElementById("detailClose").click();
+    }
+    mode = next;
+    document.body.dataset.desktop = mode;
+    controls.hidden = mode === "pet";
+    full.hidden = mode === "full";
+    back.textContent = mode === "full" ? "返回桌宠" : "收起";
+    window.scrollTo(0, 0);
+    const size = sizes[next];
+    pending = pending.catch(console.error).then(() => window.pywebview?.api.resize(...size));
+    return pending;
+  }
+
+  document.body.dataset.desktop = mode;
+  back.onclick = () => display("pet");
+  full.onclick = () => display("full");
+  document.getElementById("desktopHide").onclick = async () => {
+    await display("pet");
+    await window.pywebview?.api.hide();
+  };
+  document.getElementById("desktopExit").onclick = () => window.pywebview?.api.exit();
+  window.addEventListener("keydown", event => {
+    if (event.key === "Escape" && mode !== "pet") display("pet");
+  });
+
+  pet.title = "单击打开喂食和番茄钟，拖动移动";
   pet.classList.add("pywebview-drag-region");
   pet.addEventListener("dragstart", event => event.preventDefault());
+  let start;
+  pet.onpointerdown = event => {
+    start = [event.screenX, event.screenY];
+    pet.setPointerCapture(event.pointerId);
+  };
+  pet.onpointermove = event => {
+    if (start && Math.hypot(event.screenX - start[0], event.screenY - start[1]) > 4) start = null;
+  };
+  pet.onpointercancel = () => { start = null; };
+  pet.onpointerup = () => {
+    if (start) display("quick");
+    else display("pet"); // Clamp the final drag position to this monitor's work area.
+    start = null;
+  };
+  pet.oncontextmenu = event => event.preventDefault();
   let lastCountdown = "";
   setInterval(() => {
     const value = document.getElementById("countdown");

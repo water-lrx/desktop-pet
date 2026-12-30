@@ -18,7 +18,7 @@ test("desktop drag, resize, text input and clean exit", {
   const profile = join(cwd, "webview");
   const child = spawn("python", ["-c", start, "--desktop"], {
     cwd: join(__dirname, ".."), windowsHide: true, stdio: "ignore",
-    env: { ...process.env, PET_DB_PATH: join(cwd, "test.db"),
+    env: { ...process.env, PET_DB_PATH: join(cwd, "test.db"), PET_DESKTOP_INSTANCE: "pet-" + require("node:path").basename(cwd),
       PET_LLM_API_KEY: "", PET_LLM_BASE_URL: "", PET_LLM_MODEL: "",
       WEBVIEW2_USER_DATA_FOLDER: profile,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=0" },
@@ -40,6 +40,9 @@ test("desktop drag, resize, text input and clean exit", {
     const page = context.pages()[0] || await context.waitForEvent("page", { timeout: 5000 });
     page.setDefaultTimeout(5000);
     await page.waitForFunction(() => !!window.pywebview?.api?.resize);
+    const petSize = () => page.waitForFunction(() => innerWidth <= 108 && innerHeight >= 126 && innerHeight <= 130);
+    await petSize();
+    assert.equal(await page.isVisible("#desktopControls"), false);
     const origin = await page.evaluate(() => [screenX, screenY]);
     const box = await page.locator(".pet-img:visible").boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
@@ -49,15 +52,28 @@ test("desktop drag, resize, text input and clean exit", {
     await page.waitForFunction(([x, y]) => screenX > x && screenY > y, origin);
     const moved = await page.evaluate(() => [screenX, screenY]);
     for (let i = 1; i <= 3; i++) {
-      await page.locator("#desktopExpand").click();
-      await page.waitForFunction(() => innerWidth > 1000 && innerHeight > 750);
+      await page.locator("#petWrap").click();
+      await page.waitForFunction(() => innerWidth > 340 && innerWidth < 400 && innerHeight < 450);
+      assert.equal(await page.isVisible(".right"), false);
       await page.locator("#feedText").click();
       await page.keyboard.type("abc");
+      if (i === 1) await page.click("#clockToggle");
+      if (i < 3) {
+        await page.click("#desktopFull");
+        await page.waitForFunction(() => innerWidth > 400 && innerWidth <= screen.availWidth && innerHeight <= screen.availHeight);
+        assert.equal(await page.isVisible("#viewSwitch"), true);
+        assert.equal(await page.isVisible("#desktopExit"), true);
+        await page.click('[data-view="calendar"]');
+      }
       assert.equal(await page.inputValue("#feedText"), "abc".repeat(i));
-      await page.locator("#desktopExpand").click();
-      await page.waitForFunction(() => innerWidth < 400 && innerHeight < 450);
+      assert.match(await page.textContent("#clockToggle"), /暂停/);
+      if (i === 2) await page.keyboard.press("Escape");
+      else await page.click("#desktopExpand");
+      await petSize();
       assert.deepEqual(await page.evaluate(() => [screenX, screenY]), moved);
     }
+    await page.click("#petWrap");
+    await page.click("#desktopFull");
     await page.locator("#desktopExit").click();
     assert.equal(await Promise.race([exited, delay(6000, "timeout", { ref: false })]), 0);
   } finally {

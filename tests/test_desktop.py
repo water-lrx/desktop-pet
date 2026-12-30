@@ -35,3 +35,27 @@ def test_bridge_keeps_native_window_out_of_public_api():
         call.resize(300, 360), call.move(23, 41),
         call.destroy(),
     ]
+
+def test_second_launch_signals_first_and_exit_releases_lock(monkeypatch):
+    import os
+    import threading
+    import uuid
+    import pytest
+    from app.desktop import DesktopInstanceLock
+
+    if os.name != "nt":
+        pytest.skip("Windows desktop event")
+    monkeypatch.setenv("PET_DESKTOP_INSTANCE", "pet-test-" + uuid.uuid4().hex)
+    first = DesktopInstanceLock()
+    assert first.acquire()
+    try:
+        assert not DesktopInstanceLock().acquire()
+        restored = threading.Event()
+        listener = threading.Thread(target=first.listen, args=(restored.set, restored), daemon=True)
+        listener.start()
+        listener.join(2)
+        assert restored.is_set()
+    finally:
+        first.release()
+    assert first.acquire()
+    first.release()
