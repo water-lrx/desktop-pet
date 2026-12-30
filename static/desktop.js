@@ -24,19 +24,10 @@
     if (window.pywebview && pywebview.api && pywebview.api.exit) pywebview.api.exit();
     else window.close();
   };
-  // pywebview exposes no native drag API consistently, so a small drag handle
-  // is provided through its window.move endpoint when available.
-  let dragging = false, startX = 0, startY = 0;
+  // Use one native drag handler, confined to the pet so inputs stay selectable.
   const pet = document.getElementById("petWrap");
-  pet.addEventListener("mousedown", e => {
-    if (e.button !== 0) return;
-    dragging = true; startX = e.screenX; startY = e.screenY;
-  });
-  window.addEventListener("mouseup", () => { dragging = false; });
-  window.addEventListener("mousemove", e => {
-    if (!dragging || !window.pywebview || !pywebview.api || !pywebview.api.move) return;
-    pywebview.api.move(e.screenX - startX, e.screenY - startY); startX = e.screenX; startY = e.screenY;
-  });
+  pet.classList.add("pywebview-drag-region");
+  pet.addEventListener("dragstart", event => event.preventDefault());
   let lastCountdown = "";
   setInterval(() => {
     const value = document.getElementById("countdown");

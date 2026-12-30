@@ -81,36 +81,31 @@ def _reminder_loop(base_url: str, stop: threading.Event) -> None:
 class DesktopApi:
     """Small bridge used by desktop.js, kept independent for easy mocking."""
     def __init__(self, window):
-        self.window = window
+        # pywebview recursively inspects public attributes, including native WinForms objects.
+        self._window = window
 
     def hide(self):
-        self.window.hide()
+        self._window.hide()
 
     def exit(self):
-        self.window.destroy()
-
-    def move(self, dx: int, dy: int):
-        try:
-            self.window.move(self.window.x + int(dx), self.window.y + int(dy))
-        except Exception:
-            pass
+        self._window.destroy()
 
     def resize(self, width: int, height: int):
         """Resize in place. Some WebView2 builds recenter on resize, so restore x/y."""
         try:
-            x, y = self.window.x, self.window.y
-            self.window.resize(int(width), int(height))
-            self.window.move(x, y)
+            x, y = self._window.x, self._window.y
+            self._window.resize(int(width), int(height))
+            self._window.move(x, y)
         except Exception:
             # Browser layout still changes if a backend does not expose native sizing.
             try:
-                self.window.resize(int(width), int(height))
+                self._window.resize(int(width), int(height))
             except Exception:
                 pass
 
     def open_full(self):
         self.resize(1180, 820)
-        self.window.load_url(self.full_url)
+        self._window.load_url(self.full_url)
 
     def notify(self, message: str):
         _beep()
@@ -133,9 +128,9 @@ def run_desktop(port: int = 0, host: str = "127.0.0.1", debug: bool = False) -> 
     api.full_url = server.url + "/"
     window = webview.create_window(
         "桌面宠物", server.url + "/index.html?desktop=1", width=300, height=360,
-        frameless=True, transparent=True, on_top=True, resizable=True, js_api=api,
+        frameless=True, easy_drag=False, transparent=True, on_top=True, resizable=True, js_api=api,
     )
-    api.window = window
+    api._window = window
     tray = None
     try:
         import pystray
