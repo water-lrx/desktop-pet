@@ -5,6 +5,15 @@
   const pet = document.getElementById("petWrap");
   const back = document.getElementById("desktopExpand");
   const full = document.getElementById("desktopFull");
+  // pywebview delegates mousedown to the body without filtering buttons.
+  const title = document.getElementById("desktopTitle");
+  title.addEventListener("mousedown", event => {
+    if (event.button !== 0) event.stopPropagation();
+  });
+  title.addEventListener("pointerdown", event => {
+    if (event.button === 0) title.setPointerCapture(event.pointerId);
+  });
+
   const sizes = { pet: [106, 128], quick: [372, 428], full: [1120, 820] };
   let mode = "pet";
   let pending = Promise.resolve();

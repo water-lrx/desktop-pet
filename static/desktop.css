@@ -11,6 +11,13 @@
 .desktop-controls .btn { padding: 5px 9px; font-size: 13px; }
 #desktopExpand { background: var(--accent); color: white; }
 #desktopExit { margin-left: auto; color: #ad2d24; border-color: #e6b1ab; }
+#desktopTitle { display: none; }
+[data-desktop="full"] #desktopTitle {
+  display: flex; flex: 1; align-items: center; justify-content: center;
+  margin-block: -8px; color: var(--muted); font-size: 13px; font-weight: 600;
+  cursor: grab; user-select: none; white-space: nowrap;
+}
+[data-desktop="full"] #desktopTitle:active { cursor: grabbing; }
 body[data-desktop="pet"] { background: transparent; overflow: hidden; user-select: none; }
 [data-desktop="pet"] .app, [data-desktop="pet"] .left {
   display: block; background: transparent; border: none; padding: 0;

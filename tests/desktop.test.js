@@ -55,17 +55,25 @@ windows = []
 def collect(hwnd, _):
     pid = w.DWORD()
     user.GetWindowThreadProcessId(hwnd, c.byref(pid))
-    if pid.value == int(sys.argv[1]) and user.IsWindowVisible(hwnd) and user.GetWindowLongW(hwnd, -20) & 0x80000:
+    if pid.value != int(sys.argv[1]) or not user.IsWindowVisible(hwnd):
+        return True
+    if sys.argv[2] == "position" or user.GetWindowLongW(hwnd, -20) & 0x80000:
         windows.append(hwnd)
     return True
 user.EnumWindows(collect, 0)
 hwnd, = windows
+if sys.argv[2] == "position":
+    rect = w.RECT()
+    assert user.GetWindowRect(hwnd, c.byref(rect))
+    print([rect.left, rect.top])
+    sys.exit()
 center = (64 << 16) + 53
 user.SendMessageW(hwnd, 0x201, 1, center)
 if sys.argv[2] == "drag":
     user.SendMessageW(hwnd, 0x200, 1, center + (30 << 16) + 40)
 user.SendMessageW(hwnd, 0x202, 0, center)
 `, String(child.pid), action], { windowsHide: true, timeout: 4000 });
+    const position = () => JSON.parse(mouse("position").toString());
     mouse("drag");
     await page.waitForFunction(([x, y]) => screenX > x && screenY > y, origin);
     const moved = await page.evaluate(() => [screenX, screenY]);
@@ -81,7 +89,31 @@ user.SendMessageW(hwnd, 0x202, 0, center)
         await page.waitForFunction(() => innerWidth > 400 && innerWidth <= screen.availWidth && innerHeight <= screen.availHeight);
         assert.equal(await page.isVisible("#viewSwitch"), true);
         assert.equal(await page.isVisible("#desktopExit"), true);
+        // Drag the title, then the empty space on the second visit.
+        const bar = await page.locator("#desktopTitle").boundingBox();
+        const x = bar.x + bar.width * (i === 1 ? 0.5 : 0.25);
+        const y = bar.y + bar.height / 2;
+        const before = position();
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 48, y + 24);
+        await page.mouse.up();
+        await delay(180);
+        const after = position();
+        await page.mouse.move(x + 90, y + 40);
+        await delay(150);
+        const released = position();
+        t.diagnostic(JSON.stringify({ before, after, released }));
+        assert.deepEqual(released, after);
+        assert.ok(after[0] > before[0] && after[1] > before[1], "full window did not move");
+        const input = await page.locator("#feedText").boundingBox();
+        await page.mouse.move(input.x + 11, input.y + 20);
+        await page.mouse.down();
+        await page.mouse.move(input.x + 100, input.y + 20);
+        await page.mouse.up();
+        assert.ok(await page.$eval("#feedText", el => el.selectionEnd > el.selectionStart));
         await page.click('[data-view="calendar"]');
+        assert.deepEqual(position(), released);
       }
       assert.equal(await page.inputValue("#feedText"), "abc".repeat(i));
       assert.match(await page.textContent("#clockToggle"), /暂停/);
