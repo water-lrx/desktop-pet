@@ -270,6 +270,12 @@ def run_desktop(port: int = 0, host: str = "127.0.0.1", debug: bool = False) -> 
     instance_lock = DesktopInstanceLock()
     if not instance_lock.acquire():
         return
+    icon = None
+    if os.name == "nt":
+        # Set the process identity before WinForms creates any HWND. Otherwise
+        # Explorer groups the pet under the Python interpreter's taskbar icon.
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("DesktopPet.OrangeCat")
+        icon = str(Path(__file__).resolve().parent.parent / "桌宠.ico")
     try:
         import webview
     except ImportError as exc:
@@ -315,7 +321,7 @@ def run_desktop(port: int = 0, host: str = "127.0.0.1", debug: bool = False) -> 
     except Exception:
         tray = None
     try:
-        webview.start(debug=debug)
+        webview.start(debug=debug, icon=icon)
     finally:
         reminder_stop.set()
         if tray:
