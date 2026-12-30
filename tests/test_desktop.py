@@ -59,3 +59,20 @@ def test_second_launch_signals_first_and_exit_releases_lock(monkeypatch):
         first.release()
     assert first.acquire()
     first.release()
+
+
+def test_layered_pixels_preserve_antialiasing_without_color_outside_alpha():
+    import os
+    import pytest
+    if os.name != "nt":
+        pytest.skip("Windows layered window")
+    from app.desktop import PET_DIR
+    from app.layered import _pixels
+
+    for pose in ("idle", "question", "remind"):
+        for width, height in ((106, 128), (159, 192)):
+            pixels = _pixels(PET_DIR / (pose + ".png"), width, height)
+            assert len(pixels) == width * height * 4
+            assert pixels[:4] == bytes(4)
+            assert len(set(pixels[3::4])) > 100
+            assert all(max(pixels[i:i + 3]) <= pixels[i + 3] for i in range(0, len(pixels), 4))

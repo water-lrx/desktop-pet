@@ -129,27 +129,6 @@ PET_SIZE = (106, 128)
 PET_DIR = Path(__file__).resolve().parent.parent / "static/pet"
 
 
-def _pet_region(width, height):
-    """Clip the native hit area to the combined silhouettes of all three poses."""
-    from PIL import Image, ImageChops
-    from System.Drawing import Rectangle, Region
-
-    mask = Image.new("L", (width, height))
-    for pose in ("idle", "question", "remind"):
-        with Image.open(PET_DIR / (pose + ".png")) as image:
-            w = round(image.width * height / image.height)
-            layer = Image.new("L", mask.size)
-            layer.paste(image.getchannel("A").resize((w, height)), ((width - w) // 2, 0))
-            mask = ImageChops.lighter(mask, layer)
-    region = Region()
-    region.MakeEmpty()
-    for y in range(height):
-        span = mask.crop((0, y, width, y + 1)).getbbox()
-        if span:
-            region.Union(Rectangle(span[0], y, span[2] - span[0], 1))
-    return region
-
-
 class DesktopApi:
     """Small bridge used by desktop.js, kept independent for easy mocking."""
     def __init__(self, window, *, winforms=False):
@@ -158,6 +137,61 @@ class DesktopApi:
         self._window = window
         self._anchor = None
         self._size = PET_SIZE
+        self._pose = "idle"
+
+    def pose(self, state):
+        if not self._winforms or state not in ("idle", "question", "remind"):
+            return
+        from System import Action
+        from app.layered import paint
+        form = self._window.native
+
+        def update():
+            if state != self._pose:
+                self._pose = state
+                if self._size == PET_SIZE and form.Visible:
+                    paint(form.Handle.ToInt32(), form.Width, form.Height, PET_DIR / (state + ".png"))
+
+        form.Invoke(Action(update))
+
+    def _bind_pet_mouse(self):
+        # The WebView is clipped while collapsed. Windows delivers hits on
+        # nonzero-alpha pixels directly to the form, including the whiskers.
+        from System.Windows.Forms import MouseButtons
+        form = self._window.native
+        origin = None
+        dragged = False
+
+        def down(sender, event):
+            nonlocal origin, dragged
+            if self._size == PET_SIZE and event.Button in (MouseButtons.Left, MouseButtons.Right):
+                origin = event.Location
+                dragged = False
+                form.Capture = True
+
+        def move(sender, event):
+            nonlocal dragged
+            if origin is None or not form.Capture:
+                return
+            dx, dy = event.X - origin.X, event.Y - origin.Y
+            if dragged or dx * dx + dy * dy > 16:
+                dragged = True
+                form.SetBounds(form.Left + dx, form.Top + dy, form.Width, form.Height)
+
+        def up(sender, event):
+            nonlocal origin
+            if origin is None:
+                return
+            origin = None
+            form.Capture = False
+            if dragged:
+                self._layout(PET_SIZE)
+            else:
+                form.Controls[0].ExecuteScriptAsync("window.dispatchEvent(new Event('pet-open'))")
+
+        form.MouseDown += down
+        form.MouseMove += move
+        form.MouseUp += up
 
     def _restore(self):
         if self._winforms:
@@ -167,7 +201,9 @@ class DesktopApi:
 
     def _layout(self, size, show=False):
         from System import Action
+        from System.Drawing import Region
         from System.Windows.Forms import Screen, FormWindowState
+        from app.layered import paint
         form = self._window.native
 
         def apply():
@@ -181,12 +217,19 @@ class DesktopApi:
             height = min(round(size[1] * scale), area.Height)
             x = max(area.Left, min(self._anchor.X, area.Right - width))
             y = max(area.Top, min(self._anchor.Y, area.Bottom - height))
+            hwnd = form.Handle.ToInt32()
+            # Keep WebView2 running for timers and drafts, but prevent its
+            # opaque child HWND from painting over the layered surface.
+            clip = None
+            if size == PET_SIZE:
+                clip = Region()
+                clip.MakeEmpty()
+            form.Controls[0].Region = clip
+            if size != PET_SIZE:
+                paint(hwnd, width, height, None)
             form.SetBounds(x, y, width, height)
-            try:
-                form.Region = _pet_region(width, height) if size == PET_SIZE else None
-            except (ImportError, OSError):
-                # A missing optional tray/image backend must not disable recovery.
-                form.Region = None
+            if size == PET_SIZE:
+                paint(hwnd, width, height, PET_DIR / (self._pose + ".png"))
             self._size = size
             if show:
                 form.Show()
@@ -241,7 +284,8 @@ def run_desktop(port: int = 0, host: str = "127.0.0.1", debug: bool = False) -> 
     api = DesktopApi(None, winforms=os.name == "nt")
     window = webview.create_window(
         "桌面宠物", server.url + "/index.html?desktop=1", width=PET_SIZE[0], height=PET_SIZE[1], min_size=(1, 1),
-        frameless=True, easy_drag=False, transparent=True, on_top=True, resizable=False, js_api=api,
+        frameless=True, easy_drag=False, transparent=os.name != "nt", hidden=os.name == "nt",
+        on_top=True, resizable=False, js_api=api,
     )
     api._window = window
 
@@ -250,7 +294,9 @@ def run_desktop(port: int = 0, host: str = "127.0.0.1", debug: bool = False) -> 
     )
 
     def ready():
-        api.resize(*PET_SIZE)
+        if api._winforms and not listener.is_alive():
+            api._bind_pet_mouse()
+        api._restore()
         if not listener.is_alive():
             listener.start()
 

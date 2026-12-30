@@ -36,6 +36,13 @@
     if (event.key === "Escape" && mode !== "pet") display("pet");
   });
 
+  window.addEventListener("pet-open", () => display("quick"));
+  function syncPose() {
+    window.pywebview?.api?.pose?.(pet.dataset.state);
+  }
+  window.addEventListener("pywebviewready", syncPose);
+  new MutationObserver(syncPose).observe(pet, { attributes: true, attributeFilter: ["data-state"] });
+
   pet.title = "单击打开喂食和番茄钟，拖动移动";
   pet.classList.add("pywebview-drag-region");
   pet.addEventListener("dragstart", event => event.preventDefault());

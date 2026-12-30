@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
 const { mkdtempSync, readFileSync, rmSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const { join } = require("node:path");
@@ -44,15 +44,33 @@ test("desktop drag, resize, text input and clean exit", {
     await petSize();
     assert.equal(await page.isVisible("#desktopControls"), false);
     const origin = await page.evaluate(() => [screenX, screenY]);
-    const box = await page.locator(".pet-img:visible").boundingBox();
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 30);
-    await page.mouse.up();
+    // CDP clicks bypass native hit testing. Drive the actual layered HWND
+    // without moving the user's cursor or sending input to any other process.
+    const mouse = action => execFileSync("python", ["-c", `
+import ctypes as c, sys
+from ctypes import wintypes as w
+user = c.windll.user32
+windows = []
+@c.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+def collect(hwnd, _):
+    pid = w.DWORD()
+    user.GetWindowThreadProcessId(hwnd, c.byref(pid))
+    if pid.value == int(sys.argv[1]) and user.IsWindowVisible(hwnd) and user.GetWindowLongW(hwnd, -20) & 0x80000:
+        windows.append(hwnd)
+    return True
+user.EnumWindows(collect, 0)
+hwnd, = windows
+center = (64 << 16) + 53
+user.SendMessageW(hwnd, 0x201, 1, center)
+if sys.argv[2] == "drag":
+    user.SendMessageW(hwnd, 0x200, 1, center + (30 << 16) + 40)
+user.SendMessageW(hwnd, 0x202, 0, center)
+`, String(child.pid), action], { windowsHide: true, timeout: 4000 });
+    mouse("drag");
     await page.waitForFunction(([x, y]) => screenX > x && screenY > y, origin);
     const moved = await page.evaluate(() => [screenX, screenY]);
     for (let i = 1; i <= 3; i++) {
-      await page.locator("#petWrap").click();
+      mouse("click");
       await page.waitForFunction(() => innerWidth > 340 && innerWidth < 400 && innerHeight < 450);
       assert.equal(await page.isVisible(".right"), false);
       await page.locator("#feedText").click();
