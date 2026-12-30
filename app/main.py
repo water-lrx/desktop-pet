@@ -7,7 +7,7 @@ from typing import Any, Dict, Optional
 from fastapi import FastAPI, HTTPException
 from fastapi.staticfiles import StaticFiles
 
-from app import calendar_view, db, engine, llm, skins
+from app import calendar_view, db, engine, llm, skins, version
 from app.models import EntryIn, EntryPatch
 from app.rules import QUADRANT_ACTION, QUADRANT_LABEL, quadrant_of
 
@@ -27,7 +27,12 @@ CLASSIFIED_FIELDS = (
     "reason", "next_action", "due_at", "engine",
 )
 
-app = FastAPI(title="桌面宠物", version="0.1.0")
+app = FastAPI(title="桌面宠物", version=version.VERSION)
+
+
+@app.get("/api/update")
+def check_update() -> Dict[str, Any]:
+    return version.check_update()
 
 
 @app.get("/api/health")

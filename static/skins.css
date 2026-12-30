@@ -24,3 +24,9 @@
   .skin-card img { height: 90px; }
   #skinShop { padding: 12px; }
 }
+#updateOpen { color: #95490f; background: var(--accent-soft); }
+#updateDialog { width: min(620px, 92vw); padding: 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--bg); color: var(--ink); }
+#updateDialog header { display: flex; align-items: center; justify-content: space-between; }
+#updateDialog h2 { margin: 0; }
+#updateDetails { white-space: pre-wrap; max-height: 45vh; overflow: auto; margin: 10px 0; }
+#updateDetails a { color: var(--accent); }
