@@ -46,5 +46,18 @@ def check_update() -> Dict[str, Any]:
         return {**result, "status": "error", "message": "Release 缺少版本号"}
     latest = tag if tag[:1].lower() == "v" else "v" + tag
     status = "latest" if _version(tag) <= _version(VERSION) else "available"
+    # Keep the browser URL for release notes and expose direct asset URLs so a
+    # desktop client can offer a one-click download without scraping GitHub.
+    assets = []
+    for asset in payload.get("assets") or []:
+        if not isinstance(asset, dict) or not asset.get("browser_download_url"):
+            continue
+        assets.append({
+            "name": asset.get("name"),
+            "url": asset.get("browser_download_url"),
+            "size": asset.get("size"),
+            "content_type": asset.get("content_type"),
+        })
     return {**result, "status": status, "latest": latest, "name": payload.get("name") or latest,
-            "body": payload.get("body") or "暂无更新说明", "url": payload.get("html_url") or url}
+            "body": payload.get("body") or "暂无更新说明", "url": payload.get("html_url") or url,
+            "assets": assets}

@@ -149,3 +149,13 @@ data/       SQLite 数据（已 gitignore）
 - 日历只显示有 `due_at` 的条目；跨月的相邻日期格子不显示别的月份的条目。
 - LLM 后端已用真实模型（DeepSeek）跑过任务、日程、想法、资料、有无时间线索和信息不足这几类输入，
   结构都符合 schema；提问尺度对齐规则引擎（只在看不出要做什么时问，链接和文件直接算资料）。
+## Windows 便携包
+
+在 Windows 的 Python 3.9+ 环境运行以下命令即可生成无需安装 Python 的便携包。构建会在 `dist/releases` 之外生成 `dist/DesktopPet-<版本>-windows-x64` 目录及同名 zip 文件，zip 内包含 `DesktopPet.exe`。
+
+```powershell
+python -m pip install -r requirements.txt pyinstaller
+python tools/build_windows.py --version 0.1.0
+```
+
+双击 `DesktopPet.exe` 启动桌面宠物。发布时将 zip 上传到 GitHub Release，更新接口会在 `assets` 字段返回每个资产的直接下载地址。
