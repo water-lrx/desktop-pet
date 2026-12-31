@@ -951,6 +951,12 @@ function renderDayPanel() {
 let detailTrigger;
 const answerDrafts = new Map();
 
+function hasUnsubmittedContent() {
+  return !!feedText.value.trim() || (busy && !!retryBody) ||
+    queue.some(row => row.state !== "saved") ||
+    [...answerDrafts.values()].some(answer => answer.trim());
+}
+
 function editDetail(item) {
   const body = $("detailBody");
   body.replaceChildren($("editTemplate").content.cloneNode(true));

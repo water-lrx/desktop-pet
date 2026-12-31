@@ -20,6 +20,18 @@
 .desktop-controls .btn:hover { background: #eae6e0; }
 #desktopExit { margin-left: auto; }
 #desktopExit:hover { color: #ac2e27; background: #ffe8e4; }
+#exitDialog {
+  width: min(320px, 94vw); max-width: 94vw; padding: clamp(12px, 5vw, 22px);
+  background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 16px;
+  box-shadow: 0 12px 40px #44251024;
+}
+#exitDialog::backdrop { background: #32221866; }
+#exitHeading { margin: 0; font-size: 18px; }
+#exitNote { margin: 5px 0 18px; color: var(--muted); }
+#exitDialog > div { display: flex; flex-wrap: wrap; gap: 10px; }
+#exitDialog .btn { flex: 1 0 auto; padding-inline: 8px; }
+#discardExit { color: #a03324; }
+#discardExit:hover { background: #ffe8e4; }
 #desktopTitle { display: none; }
 [data-desktop="full"] #desktopTitle {
   display: flex; flex: 1; align-items: center; justify-content: center;

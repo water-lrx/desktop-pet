@@ -135,6 +135,7 @@ user.SendMessageW(hwnd, 0x202, 0, center)
     await page.click("#petWrap");
     await page.click("#desktopFull");
     await page.locator("#desktopExit").click();
+    await page.locator("#discardExit").click();
     assert.equal(await Promise.race([exited, delay(6000, "timeout", { ref: false })]), 0);
   } finally {
     if (child.exitCode === null) child.kill();

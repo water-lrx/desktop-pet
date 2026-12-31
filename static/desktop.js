@@ -5,6 +5,8 @@
   const pet = document.getElementById("petWrap");
   const back = document.getElementById("desktopExpand");
   const full = document.getElementById("desktopFull");
+  const exitButton = document.getElementById("desktopExit");
+  const exitDialog = document.getElementById("exitDialog");
   // pywebview delegates mousedown to the body without filtering buttons.
   const title = document.getElementById("desktopTitle");
   title.addEventListener("mousedown", event => {
@@ -19,6 +21,7 @@
   let pending = Promise.resolve();
 
   function display(next) {
+    if (exitDialog.open) exitDialog.close();
     if (next === "pet" && !document.getElementById("detailModal").hidden) {
       document.getElementById("detailClose").click();
     }
@@ -42,7 +45,19 @@
     await display("pet");
     await window.pywebview?.api.hide();
   };
-  document.getElementById("desktopExit").onclick = () => window.pywebview?.api.exit();
+  // Keep the editor as the native dialog's focus return target on mouse clicks.
+  exitButton.onmousedown = event => {
+    if (event.button === 0) event.preventDefault();
+  };
+  exitButton.onclick = () => {
+    if (hasUnsubmittedContent()) exitDialog.showModal();
+    else window.pywebview?.api.exit();
+  };
+  document.getElementById("keepEditing").onclick = () => exitDialog.close();
+  document.getElementById("discardExit").onclick = () => {
+    exitDialog.close();
+    window.pywebview?.api.exit();
+  };
   window.addEventListener("keydown", event => {
     if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
     if (event.key === "Escape" && mode !== "pet" && !document.querySelector("dialog[open]")) display("pet");
