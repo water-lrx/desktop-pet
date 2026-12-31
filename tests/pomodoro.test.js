@@ -83,3 +83,34 @@ test("番茄钟跨视图、刷新、到点和追问", async (t) => {
   }
   assert.deepEqual(errors, []);
 });
+
+test("桌面专注与休息分别只在到点时通知一次", async t => {
+  const {page, url, errors} = await openPet(t);
+  await page.clock.install({ time: new Date("2027-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2027-01-01T00:01:00Z"));
+  await page.goto(url + "/?desktop=1");
+  await page.evaluate(() => {
+    window.reminders = [];
+    window.pywebview = {api: {resize() {}, notify(text) { reminders.push(text); }}};
+    dispatchEvent(new Event("pet-open"));
+  });
+  for (const [index, minutes] of [25, 5].entries()) {
+    await page.click("#clockToggle");
+    await page.clock.fastForward(minutes * 60000 - 1000);
+    assert.equal(await page.textContent("#countdown"), "00:01");
+    assert.equal(await page.evaluate(() => reminders.length), index);
+    await page.clock.fastForward(850);
+    await page.click("#clockToggle");
+    await page.click("#clockToggle");
+    await page.clock.fastForward(150);
+    assert.equal(await page.textContent("#countdown"), "00:00");
+    await page.clock.runFor(4000);
+    assert.equal(await page.evaluate(() => reminders.length), index + 1);
+    await page.evaluate(async () => {
+      await window.flushClock();
+      await window.loadClock(true);
+    });
+    assert.equal(await page.evaluate(() => reminders.length), index + 1);
+  }
+  assert.deepEqual(errors, []);
+});

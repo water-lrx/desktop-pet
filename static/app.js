@@ -76,6 +76,7 @@ function el(tag, cls, text) {
 
 function setInfo(text, warn) {
   feedInfo.textContent = text;
+  feedInfo.classList.toggle("saved", !warn && text.startsWith("已保存"));
   feedInfo.classList.toggle("warn", !!warn);
 }
 
@@ -273,7 +274,7 @@ async function submitFeed(event) {
     if (item.engine === "rules" && item.reason?.includes("已回退规则引擎")) {
       setInfo("模型调用失败，已用本地规则保存。可在模型设置中测试连接。", true);
     } else {
-      setInfo(item.status === "needs_info" ? "已保存，到看板「待确认」补充信息。" :
+      setInfo(item.status === "needs_info" ? "已保存 · 还需补充信息" :
         "已保存 · " + (item.quadrant || "") + " " + (LABELS[item.quadrant] || item.title || ""));
     }
     if (item.due_at && !feedInfo.classList.contains("warn")) {
@@ -281,7 +282,7 @@ async function submitFeed(event) {
     }
     await refreshAfterFeed();
   } catch (err) {
-    setInfo("发送失败，可重试 · " + err.message, true);
+    setInfo("发送失败，草稿已保留 · " + err.message, true);
   } finally {
     busy = false;
     updateQueue();
@@ -348,7 +349,9 @@ function renderCard(item, questionOnly = false) {
     card.append(line("时间", fmtDue(item.due_at) || "待定"), edit);
   }
   if (item.status === "needs_info" && item.question) {
-    card.appendChild(el("div", "card-question", "我想问：" + item.question));
+    const question = el("div", "card-question", item.question);
+    question.title = item.question;
+    card.appendChild(question);
     const row = el("div", "answer-row");
     const input = el("input");
     input.type = "text";
@@ -410,11 +413,19 @@ function dueDate(item) {
     (item.due_at.length > 10 ? " " + pad(date.getHours()) + ":" + pad(date.getMinutes()) : "");
 }
 
+function isLate(item) {
+  const due = dueDate(item);
+  if (!due || !isPending(item)) return false;
+  const day = due.slice(0, 10);
+  return day < calData.today || (day === calData.today && due.length > 10 &&
+    due.slice(11) < new Date().toTimeString().slice(0, 5));
+}
+
 function dueLabel(item, withTime) {
   const due = dueDate(item);
   const day = due.slice(0, 10);
   const today = calData.today;
-  const late = day < today && isPending(item);
+  const late = isLate(item);
   const label = day === today ? "今天" : day === calData.overview.tomorrow.date ? "明天" :
     day.slice(day.slice(0, 4) === today.slice(0, 4) ? 5 : 0).replaceAll("-", "/");
   const time = el("time", late ? "late" : "", label + (withTime ? due.slice(10) : ""));
@@ -444,8 +455,7 @@ function taskRow(item, mode, snippet) {
     const info = el("div", "result-info");
     const tags = el("div", "tags");
     if (item.quadrant) tags.append(el("span", "tag " + item.quadrant, item.quadrant));
-    tags.append(el("span", "tag status-" + item.status, STATUS_TEXT[item.status]),
-      el("span", "", item.manual_override ? "人工调整" : item.engine === "llm" ? "LLM 判定" : "规则判定"));
+    tags.append(el("span", "tag status-" + item.status, STATUS_TEXT[item.status]));
     if (dueDate(item)) tags.append(dueLabel(item, true));
     info.append(title);
     if (snippet) info.append(el("div", "snippet", snippet));
@@ -497,6 +507,7 @@ function renderEntries() {
   const filtered = !!(filterStatus || query || q);
   $("clearSearch").disabled = !filtered && !$("entrySearch").value;
   $("matchCount").textContent = filtered ? "匹配 " + result.length + " / " + entries.length + " 条" : "共 " + entries.length + " 条";
+  if (result.length) $("matchCount").append(" · 最新记录在前");
   for (const chip of $("filters").children) {
     const active = chip.dataset.status === filterStatus;
     chip.classList.toggle("active", active);
@@ -521,29 +532,52 @@ function renderEntries() {
 }
 
 let showAllDates = false;
+let agendaTimer;
+
+// A long-lived desktop window can stay open past a deadline. Leave a focused
+// control and any in-progress answer intact until the user moves away.
+function scheduleAgenda(upcoming) {
+  clearTimeout(agendaTimer);
+  const now = new Date();
+  const midnight = new Date(now).setHours(24, 0, 0, 0);
+  const next = upcoming.find(item => dueDate(item).startsWith(calData.today + " "));
+  const deadline = next ? new Date(dueDate(next).replace(" ", "T")).getTime() + 60000 : midnight;
+  function update() {
+    const focused = document.activeElement;
+    if ($("agenda").contains(focused) || (Date.now() >= midnight &&
+        (detailId !== null || focused.closest("#questionsList, #entryList, #calGrid, dialog")))) {
+      agendaTimer = setTimeout(update, 15000);
+    } else if (Date.now() >= midnight) {
+      refresh().catch(() => { agendaTimer = setTimeout(update, 60000); });
+    } else {
+      renderAgenda();
+    }
+  }
+  agendaTimer = setTimeout(update, Math.max(1000, Math.min(midnight, deadline) - now));
+}
+
+$("allPending").onclick = () => showResults("pending", "");
 
 function renderAgenda() {
   const agenda = $("agenda");
   const pending = entries.filter(isPending);
   const dated = pending.filter(dueDate).sort(byDeadline);
-  const today = dated.filter(item => dueDate(item).startsWith(calData.today));
-  const late = dated.filter(item => dueDate(item) < calData.today);
-  const next = dated.filter(item => dueDate(item).slice(0, 10) > calData.today);
+  const date = new Date(calData.today + "T00:00");
+  const today = new Set(dated.filter(item => dueDate(item).startsWith(calData.today)));
+  const late = [], upcoming = [];
+  for (const item of dated) (isLate(item) ? late : upcoming).push(item);
+  scheduleAgenda(upcoming);
   const urgent = pending.filter(item => item.quadrant === "Q1" && !dueDate(item));
-  const summary = today.slice(0, 4);
-  if (summary.length < 4) summary.push(...next.slice(0, 1));
-  if (!today.length) summary.unshift(...late.slice(-1));
-  if (summary.length < 4) summary.push(...urgent.slice(0, 4 - summary.length));
-  const all = [...late, ...today, ...next, ...urgent];
+  const summary = [...upcoming, ...urgent, ...late.slice().reverse()].slice(0, 4);
+  const all = [...late, ...upcoming, ...urgent];
   const canExpand = all.length > summary.length;
   if (!canExpand) showAllDates = false;
-  const head = el("h2", "", "近期安排");
-  const date = new Date(calData.today + "T00:00");
-  head.append(el("span", "summary", "今天 " + today.length + " 项"));
-  head.title = date.toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "short" });
+  const head = el("h2", "", date.toLocaleDateString("zh-CN", {month:"long", day:"numeric"}));
+  head.append(el("span", "weekday", date.toLocaleDateString("zh-CN", {weekday:"long"})),
+    el("span", "summary", "今天 " + today.size + " 项"));
   if (canExpand) {
-    const remaining = today.length > 4 ? "今天还有 " + (today.length - 4) + " 项 · " : "";
-    const toggle = el("button", "row-action", showAllDates ? "收起" : remaining + "查看更多 ›");
+    const toggle = el("button", "row-action", showAllDates ? "收起安排" :
+      "展开另 " + (all.length - summary.length) + " 项 ›");
     toggle.id = "moreDates";
     toggle.setAttribute("aria-expanded", showAllDates);
     toggle.onclick = () => {
@@ -558,13 +592,23 @@ function renderAgenda() {
     overdue.onclick = () => {
       showAllDates = true;
       renderAgenda();
-      agenda.querySelector(".task-title").focus();
+      agenda.querySelector("time.late").parentElement.querySelector(".task-title").focus();
     };
     head.append(overdue);
   }
   agenda.replaceChildren(head);
   const tasks = showAllDates ? all : summary;
-  tasks.forEach(item => agenda.append(taskRow(item, "agenda-row")));
+  tasks.forEach(item => {
+    const row = taskRow(item, "agenda-row");
+    const time = row.querySelector("time");
+    const overdue = isLate(item);
+    if (time && today.has(item)) time.textContent = dueDate(item).slice(11) || "今天";
+    if (item === summary[0]) {
+      row.classList.add("next-up");
+      row.append(el("span", "next-label", overdue ? "已逾期" : "下一项"));
+    }
+    agenda.append(row);
+  });
   if (!tasks.length) {
     if (entries.length) agenda.append(el("div", "empty", "暂无截止安排，可以从看板选一件事开始。"));
     else {
@@ -578,6 +622,7 @@ function renderAgenda() {
       agenda.append(el("span", "empty", "今天还没有安排。"), example);
     }
   }
+  return new Set(summary.map(item => item.id));
 }
 
 function byDeadline(a, b) {
@@ -611,6 +656,11 @@ function updatePet(board) {
     $("bubble").textContent = "有事就喂我～";
     $("petStatus").textContent = "状态：空闲";
   }
+  document.querySelector(".feed-heading").dataset.state = wrap.dataset.state;
+  $("petNote").hidden = petQuestions > 0;
+  $("petNote").textContent = clockReminder ? "计时结束啦" : petQ1 ? "先做重要的事吧" : "我在这儿陪你。";
+  $("petAsk").hidden = !petQuestions;
+  $("petAsk").textContent = petQuestions + " 条待确认 · 去回答 ›";
 }
 
 /* ---------- 番茄钟 ---------- */
@@ -675,6 +725,7 @@ function initPomodoro() {
     const ms = running ? Math.min(total, state.end - Date.now()) : state.remaining;
     if (ms <= 0 && running) {
       change({ phase: state.phase, status: "finished", remaining: 0 });
+      window.dispatchEvent(new Event("pet-clock-finished"));
       return;
     }
     const seconds = Math.ceil(ms / 1000);
@@ -793,7 +844,7 @@ function renderCalendar(data) {
     cell.dataset.date = key;
     if (key === data.today) cell.classList.add("today");
     if (key === selectedDay) cell.classList.add("selected");
-    const overdue = key < data.today && items.some(isPending);
+    const overdue = items.some(isLate);
     if (overdue) cell.classList.add("overdue");
     const num = el("button", "cal-num", String(day));
     num.setAttribute("aria-label", key + "，" + items.length + " 项");
@@ -809,7 +860,7 @@ function renderCalendar(data) {
       cell.classList.add("weekend");
     }
     const chips = el("div", "cal-chips");
-    items.slice(0, 2).forEach(item => chips.appendChild(renderChip(item, overdue && isPending(item))));
+    items.slice(0, 2).forEach(item => chips.appendChild(renderChip(item, isLate(item))));
     if (items.length > 2) chips.append(el("button", "more-day", "+" + (items.length - 2)));
     cell.appendChild(chips);
     grid.appendChild(cell);
@@ -844,13 +895,12 @@ function renderDayPanel() {
     list.appendChild(el("div", "empty", holiday ? "这天没有个人安排。" : "这天没有安排。"));
     return;
   }
-  const overdue = selectedDay < calData.today;
   items.forEach((item) => {
     const row = el("button", "cal-row " + (item.quadrant || "none"));
     row.type = "button";
     row.dataset.entry = item.id;
     if (!isPending(item)) row.classList.add("settled");
-    if (overdue && isPending(item)) row.classList.add("overdue");
+    if (isLate(item)) row.classList.add("overdue");
 
     const tags = el("div", "tags");
     if (item.quadrant) tags.appendChild(el("span", "tag " + item.quadrant, item.quadrant));
@@ -979,7 +1029,7 @@ async function refresh() {
   if (version !== refreshVersion) return;
   entries = list.items;
   renderCalendar(cal);
-  renderAgenda();
+  const preview = renderAgenda();
   updatePet(board);
 
   const boardEl = $("board");
@@ -997,9 +1047,11 @@ async function refresh() {
     head.append(count);
     box.appendChild(head);
     const cards = el("div", "cards");
-    const items = board.quadrants[q].sort(byDeadline);
+    // Keep deadline order within each group, showing tasks omitted from the agenda first.
+    const items = board.quadrants[q].sort((a, b) =>
+      Number(preview.has(a.id)) - Number(preview.has(b.id)) || byDeadline(a, b));
     items.slice(0, 3).forEach(item => cards.append(taskRow(item, "board-row")));
-    if (!items.length) cards.append(el("div", "empty", ACTIONS[q]));
+    if (!items.length) cards.append(el("div", "empty", "暂无待办"));
     box.appendChild(cards);
     boardEl.appendChild(box);
   });
@@ -1222,6 +1274,14 @@ function showResults(status, q) {
   renderEntries();
   switchView("entries");
 }
+
+$("petAsk").onclick = () => {
+  if (document.body.dataset.desktop === "quick") $("desktopFull").click();
+  switchView("board");
+  const answer = $("questionsList").querySelector("input");
+  answer?.focus({preventScroll: true});
+  answer?.scrollIntoView({block: "nearest"});
+};
 
 $("showQuestions").onclick = () => showResults("needs_info", "");
 $("entrySearch").oninput = renderEntries;

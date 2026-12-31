@@ -75,13 +75,10 @@
     start = null;
   };
   pet.oncontextmenu = event => event.preventDefault();
-  let lastCountdown = "";
-  setInterval(() => {
-    const value = document.getElementById("countdown");
-    if (lastCountdown && value && value.textContent === "00:00") {
-      try { if (window.pywebview && pywebview.api && pywebview.api.notify) pywebview.api.notify("番茄钟到点"); } catch (_) {}
-      try { new AudioContext().resume(); } catch (_) {}
-    }
-    if (value) lastCountdown = value.textContent;
-  }, 1000);
+  // Only the running → finished transition emits this event, never a restored result.
+  window.addEventListener("pet-clock-finished", async () => {
+    try {
+      await window.pywebview?.api?.notify?.("番茄钟到点");
+    } catch (error) { console.warn("无法发送番茄钟提醒", error); }
+  });
 })();

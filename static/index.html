@@ -11,6 +11,14 @@
 <body>
 <div class="app">
   <aside class="left">
+    <div class="feed-heading" data-state="idle">
+      <div class="companion" aria-hidden="true">
+        <img class="pet-img" data-state="idle" src="/pet/idle.png" alt="">
+        <img class="pet-img" data-state="question" src="/pet/question.png" alt="">
+        <img class="pet-img" data-state="remind" src="/pet/remind.png" alt="">
+      </div>
+      <div><strong>想记点什么？</strong><span id="petNote">我在这儿陪你。</span><button type="button" id="petAsk" hidden></button></div>
+    </div>
     <div class="pet-wrap" id="petWrap" data-state="idle">
       <div class="bubble" id="bubble">有事就喂我～</div>
       <div class="pet-figure">
@@ -21,9 +29,8 @@
       <div class="pet-status" id="petStatus">空闲</div>
     </div>
 
-    <div class="feed-heading"><img class="pet-img" data-state="idle" src="/pet/idle.png" alt=""><strong>今天想记点什么？</strong></div>
     <form id="feedForm" class="feed">
-      <textarea id="feedText" rows="4" aria-label="喂食内容" placeholder="写下任务，或粘贴一条链接…"></textarea>
+      <textarea id="feedText" rows="4" aria-label="喂食内容" placeholder="写一件事，或粘贴链接…"></textarea>
       <div class="feed-bar">
         <label class="btn">
           选文件
@@ -82,7 +89,7 @@
       </section>
 
       <section class="panel">
-        <h2>四象限看板</h2>
+        <h2 class="matrix-title">四象限<button class="row-action" id="allPending">查看全部 ›</button></h2>
         <div class="board" id="board"></div>
       </section>
     </div>

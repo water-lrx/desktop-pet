@@ -63,7 +63,7 @@ test("看板、搜索、详情和日历同步，窄屏保持可用", async t => 
   await page.evaluate(() => refresh());
   assert.equal(await page.locator("#board .task-title").count(), 3);
   assert.equal(await page.locator("#agenda .task-title").count(), 4);
-  assert.match(await page.innerText("#moreDates"), /今天还有 3 项/);
+  assert.match(await page.innerText("#moreDates"), /展开另 3 项/);
   await page.click("#moreDates");
   assert.equal(await page.locator("#agenda .task-title").count(), 7);
   await page.click(".quad-count:enabled");
@@ -105,5 +105,68 @@ test("看板、搜索、详情和日历同步，窄屏保持可用", async t => 
       }
     }
   }
+  assert.deepEqual(errors, []);
+});
+
+test("快捷提问直达补答，未发送的内容与补答都保留", async t => {
+  const {page, errors} = await desktop(t);
+  await page.fill("#feedText", "嗯嗯");
+  await page.press("#feedText", "Enter");
+  await page.waitForSelector("#petAsk");
+  assert.ok(await page.isVisible(".feed-heading img[data-state=question]"));
+  assert.match(await page.innerText("#feedInfo.saved"), /已保存/);
+  await page.fill("#feedText", "还没写完的草稿");
+  await page.click("#petAsk");
+  await page.setViewportSize({width:1120, height:820});
+  const answer = page.locator("#questionsList input");
+  assert.ok(await answer.evaluate(el => el === document.activeElement));
+  await answer.fill("晚点向设计组确认");
+  await page.click("#desktopExpand");
+  await page.setViewportSize({width:248, height:285});
+  await page.evaluate(() => dispatchEvent(new Event("pet-open")));
+  assert.equal(await page.inputValue("#feedText"), "还没写完的草稿");
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.click("#petAsk");
+  assert.equal(await answer.inputValue(), "晚点向设计组确认");
+  assert.deepEqual(errors, []);
+});
+
+test("首屏显示四组预览，时间已过的任务不占下一项", async t => {
+  const {page, errors} = await desktop(t);
+  await page.clock.install({time:new Date("2027-01-01T11:59:00")});
+  await page.clock.pauseAt(new Date("2027-01-01T12:00:00"));
+  const tasks = Array.from({length:16}, (_, i) => ({
+    id:i + 1, status:"active", title:i === 2 ? "长标题".repeat(50) : "合成记录" + i,
+    quadrant:"Q" + (1 + Math.floor(i / 4)),
+    due_at: i < 6 ? "2027-01-01T" + (10+i) + ":30:00" : null,
+  }));
+  const question = {id:17, title:"嗯嗯", question:"需要补充哪些信息？", status:"needs_info"};
+  const quadrants = Object.fromEntries(["Q1","Q2","Q3","Q4"].map(q => [q, tasks.filter(x => x.quadrant === q)]));
+  await page.route("**/api/board", r => r.fulfill({json:{
+    questions:[question], quadrants, counts:{Q1:4,Q2:4,Q3:4,Q4:4}
+  }}));
+  await page.route("**/api/entries", r => r.fulfill({json:{items:[question, ...tasks]}}));
+  await page.route("**/api/calendar", async route => {
+    const data = await (await route.fetch()).json();
+    data.today = "2027-01-01";
+    await route.fulfill({json:data});
+  });
+  await page.setViewportSize({width:1120, height:820});
+  await page.click("#desktopFull");
+  await page.evaluate(() => refresh());
+  assert.equal(await page.innerText(".next-up time"), "12:30");
+  assert.match(await page.innerText("#agenda button.late"), /逾期 2 项/);
+  assert.equal(await page.locator("#board .task-title").count(), 12);
+  assert.equal(await page.locator('[data-q="Q2"] .task-title').first().innerText(), "合成记录6");
+  assert.ok(await page.evaluate(() => document.querySelector("#board").getBoundingClientRect().bottom <= innerHeight));
+  await page.fill("#questionsList input", "正在输入");
+  await page.clock.fastForward(31 * 60000);
+  assert.equal(await page.innerText(".next-up time"), "13:30");
+  assert.equal(await page.inputValue("#questionsList input"), "正在输入");
+  assert.equal(await page.evaluate(() => document.activeElement.matches("#questionsList input")), true);
+  await page.click("#agenda button.late");
+  assert.equal(await page.innerText("#agenda time.late >> nth=0"), "10:30");
+  await page.click("#allPending");
+  assert.equal(await page.locator("#entryList .result").count(), 17);
   assert.deepEqual(errors, []);
 });
