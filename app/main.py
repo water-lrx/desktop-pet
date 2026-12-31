@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 
 from app import backups, calendar_view, db, engine, llm, model_settings, rules, skins, version
-from app.models import EntryIn, EntryPatch
+from app.models import DeleteGuard, EntryIn, EntryPatch
 from app.rules import QUADRANT_ACTION, QUADRANT_LABEL, quadrant_of
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -250,9 +250,12 @@ def patch_entry(entry_id: int, payload: EntryPatch) -> Dict[str, Any]:
     return result
 
 
-@app.delete("/api/entries/{entry_id}")
-def delete_entry(entry_id: int) -> Dict[str, Any]:
-    if not db.delete(entry_id):
+@app.delete("/api/entries/{entry_id}", dependencies=[Depends(local_feed)])
+def delete_entry(entry_id: int, guard: Optional[DeleteGuard] = None) -> Dict[str, Any]:
+    deleted = db.delete(entry_id, **(guard.model_dump() if guard else {}))
+    if deleted is None:
+        raise HTTPException(409, "条目已变化，未删除。请查看最新内容后重新确认。")
+    if not deleted:
         raise HTTPException(404, "没有这条记录")
     return {"deleted": entry_id}
 

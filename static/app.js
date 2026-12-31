@@ -391,10 +391,21 @@ function renderCard(item, questionOnly = false) {
   return card;
 }
 
-function titleButton(item) {
-  const title = el("button", "task-title", item.title || "（未命名）");
+// Shorten only an untouched, single-line rules title next to its own schedule.
+function scheduledTitle(item) {
+  const title = item.title || "（未命名）";
+  if (item.manual_title !== false || item.engine !== "rules" || item.source_type !== "text" ||
+      item.answer || !dueDate(item) || title.length > 40 || title !== item.raw_text?.trim()) return title;
+  const action = title.replace(/^(?:今天|明天|后天)(?:上午|中午|下午|晚上|早上)?(?:[一二两三四五六七八九十]|十[一二]|[01]?\d|2[0-3])(?:点半?|[:：][0-5]\d)[ ，,]*/, "");
+  if (!/^(?:必须|记得|请|要)?(?:提交|开会|整理|讨论|参加|买|去|交付|完成|发送|回复|领取|更新|预约|联系|检查|准备|复习|散步|跑步)/.test(action) ||
+      /[?？]|吗|么|是否|https?:|www\.|今天|明天|后天|昨天|周[一二三四五六日天]|[点时]|[:：]/i.test(action)) return title;
+  return action;
+}
+
+function titleButton(item, compact = false) {
+  const title = el("button", "task-title", compact ? scheduledTitle(item) : item.title || "（未命名）");
   title.dataset.entry = item.id;
-  title.title = title.textContent;
+  title.title = item.title || title.textContent;
   return title;
 }
 
@@ -452,7 +463,7 @@ function matchSnippet(item, query) {
 function taskRow(item, mode, snippet) {
   const row = el("article", "task-row " + mode);
   if (mode !== "agenda-row") row.classList.add("card");
-  const title = titleButton(item);
+  const title = titleButton(item, mode !== "result" || !$("entrySearch").value.trim());
   if (mode === "result") {
     const info = el("div", "result-info");
     const tags = el("div", "tags");
@@ -465,10 +476,10 @@ function taskRow(item, mode, snippet) {
     row.append(info);
   } else {
     if (mode === "agenda-row") {
-      row.append(dueDate(item) ? dueLabel(item, true) : el("span", "tag Q1", "Q1"));
+      row.append(dueDate(item) ? dueLabel(item, true) : el("span", "tag Q1", "未定时间"));
     }
     row.append(title);
-    if (mode === "board-row" && dueDate(item)) row.append(dueLabel(item, false));
+    if (mode === "board-row" && dueDate(item)) row.append(dueLabel(item, title.textContent !== item.title));
   }
   if (!isPending(item)) row.append(actionButton(item, "active", "放回进行中"));
   else if (item.status === "needs_info") {
@@ -578,8 +589,10 @@ function scheduleAgenda(upcoming) {
   const deadline = next ? new Date(dueDate(next).replace(" ", "T")).getTime() + 60000 : midnight;
   function update() {
     const focused = document.activeElement;
-    if ($("agenda").contains(focused) || (Date.now() >= midnight &&
-        (detailId !== null || focused.closest("#questionsList, #entryList, #calGrid, dialog")))) {
+    if (Date.now() >= midnight &&
+        (detailId !== null || focused.closest("#questionsList, #entryList, #calGrid, dialog"))) {
+      $("agenda").querySelector(".next-up")?.classList.remove("next-up");
+      $("agenda").querySelector(".next-label")?.remove();
       scheduleWake(Date.now() + 15000, update);
     } else if (Date.now() >= midnight) {
       refresh().catch(() => scheduleWake(Date.now() + 60000, update));
@@ -594,6 +607,8 @@ $("allPending").onclick = () => showResults("pending", "");
 
 function renderAgenda() {
   const agenda = $("agenda");
+  const focused = agenda.contains(document.activeElement) ? document.activeElement : null;
+  const entry = focused?.dataset.entry || focused?.dataset.id;
   const pending = entries.filter(isPending);
   const dated = pending.filter(dueDate).sort(byDeadline);
   const date = new Date(calData.today + "T00:00");
@@ -605,6 +620,7 @@ function renderAgenda() {
   const summary = [...upcoming, ...urgent, ...late.slice().reverse()].slice(0, 4);
   const all = [...late, ...upcoming, ...urgent];
   const canExpand = all.length > summary.length;
+  if (entry && !summary.some(item => item.id === Number(entry))) showAllDates = true;
   if (!canExpand) showAllDates = false;
   const head = el("h2", "", date.toLocaleDateString("zh-CN", {month:"long", day:"numeric"}));
   head.append(el("span", "weekday", date.toLocaleDateString("zh-CN", {weekday:"long"})),
@@ -635,11 +651,10 @@ function renderAgenda() {
   tasks.forEach(item => {
     const row = taskRow(item, "agenda-row");
     const time = row.querySelector("time");
-    const overdue = isLate(item);
     if (time && today.has(item)) time.textContent = dueDate(item).slice(11) || "今天";
-    if (item === summary[0]) {
+    if (item === upcoming[0]) {
       row.classList.add("next-up");
-      row.append(el("span", "next-label", overdue ? "已逾期" : "下一项"));
+      row.append(el("span", "next-label", "下一项"));
     }
     agenda.append(row);
   });
@@ -655,6 +670,11 @@ function renderAgenda() {
       };
       agenda.append(el("span", "empty", "今天还没有安排。"), example);
     }
+  }
+  if (focused) {
+    const selector = entry ? (focused.dataset.id ? '[data-id="' + entry + '"]' : '[data-entry="' + entry + '"]') :
+      focused.id === "moreDates" ? "#moreDates" : "button.late";
+    agenda.querySelector(selector)?.focus({preventScroll:true});
   }
   return new Set(summary.map(item => item.id));
 }
@@ -853,7 +873,7 @@ function renderChip(item, overdue) {
   if (!isPending(item)) chip.classList.add("settled");
   if (overdue) chip.classList.add("overdue");
   chip.appendChild(el("span", "chip-kind", item.kind || "未定"));
-  chip.appendChild(el("span", "chip-title", item.title || "（未命名）"));
+  chip.appendChild(el("span", "chip-title", scheduledTitle(item)));
   return chip;
 }
 
@@ -942,7 +962,8 @@ function renderDayPanel() {
     if (item.kind) tags.appendChild(el("span", "tag", item.kind));
     tags.appendChild(el("span", "tag status-" + item.status, STATUS_TEXT[item.status] || item.status));
     row.appendChild(tags);
-    row.appendChild(el("div", "cal-row-title", item.title || "（未命名）"));
+    row.title = item.title;
+    row.appendChild(el("div", "cal-row-title", scheduledTitle(item)));
     row.appendChild(el("div", "cal-row-due", fmtDue(item.due_at)));
     list.appendChild(row);
   });

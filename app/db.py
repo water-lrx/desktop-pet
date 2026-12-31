@@ -90,6 +90,7 @@ def connect() -> Iterator[sqlite3.Connection]:
 
 def _row(row: sqlite3.Row) -> Dict[str, Any]:
     item = dict(row)
+    item["manual_title"] = bool(item["manual_override"] & MANUAL_TITLE)
     item["manual_override"] = bool(item["manual_override"])
     return item
 
@@ -195,8 +196,15 @@ def update(entry_id: int, changes: Dict[str, Any], *, expected_status=None, expe
     return _row(row) if row else None
 
 
-def delete(entry_id: int) -> bool:
+def delete(entry_id: int, *, expected_status=None, expected_updated_at=None) -> Optional[bool]:
+    """Return None for a stale confirmation, False for a missing entry."""
     with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        current = conn.execute("SELECT status, updated_at FROM entry WHERE id = ?", (entry_id,)).fetchone()
+        if not current:
+            return False
+        if expected_status is not None and tuple(current) != (expected_status, expected_updated_at):
+            return None
         conn.execute("DELETE FROM feed_request WHERE entry_id = ?", (entry_id,))
         cur = conn.execute("DELETE FROM entry WHERE id = ?", (entry_id,))
     return cur.rowcount > 0

@@ -283,3 +283,22 @@ def test_slow_answer_cannot_overwrite_newer_edit(client, monkeypatch):
     monkeypatch.setattr(engine, "classify", delayed)
     assert client.patch("/api/entries/%d" % item["id"], json={"answer": "交报告"}).status_code == 409
     assert db.get(item["id"])["title"] == "合成新标题"
+
+
+def test_delete_snapshot_preserves_retry_and_latest_entry(client):
+    body = {"text": "今天上午九点必须提交重要报告", "request_id": uuid4().hex}
+    item = client.post("/api/entries", json=body).json()
+    url = "/api/entries/%d" % item["id"]
+    guard = {"expected_status": item["status"], "expected_updated_at": item["updated_at"]}
+    changed = client.patch(url, json={**guard, "due_at": "2030-04-08T15:45"}).json()
+    assert changed["manual_title"] is False
+    assert client.request("DELETE", url, json=guard).status_code == 409
+    assert client.post("/api/entries", json=body).json() == changed
+    guard["expected_updated_at"] = changed["updated_at"]
+    assert client.request("DELETE", url, json={**guard, "expected_status": "done"}).status_code == 409
+    assert client.request("DELETE", url, json={"expected_status": "active"}).status_code == 422
+    renamed = client.patch(url, json={**guard, "title": body["text"]}).json()
+    assert renamed["manual_title"] is True
+    guard["expected_updated_at"] = renamed["updated_at"]
+    assert client.request("DELETE", url, json=guard).status_code == 200
+    assert client.post("/api/entries", json=body).json()["id"] != item["id"]

@@ -14,6 +14,11 @@ class EntryIn(BaseModel):
     attachment: Optional[str] = None
 
 
+class DeleteGuard(BaseModel, extra="forbid"):
+    expected_status: str
+    expected_updated_at: str
+
+
 class EntryPatch(BaseModel):
     title: Optional[str] = None
     due_at: Optional[str] = None
