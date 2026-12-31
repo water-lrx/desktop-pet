@@ -29,13 +29,13 @@ QUADRANT_ACTION = {
 }
 
 # ---- 时间线索 ----
-IMMEDIATE_WORDS = ["马上", "立刻", "立即", "尽快", "火速", "现在就", "抓紧", "尽快处理"]
-ANYTIME_WORDS = ["随时", "不急", "不着急", "有空再说", "有空再弄", "闲了再说"]
+IMMEDIATE_WORDS = ["紧急", "马上", "立刻", "立即", "尽快", "火速", "现在就", "抓紧", "尽快处理"]
+ANYTIME_WORDS = ["随时", "有空再说", "有空再弄", "闲了再说"]
 DEADLINE_WORDS = ["截止", "ddl", "deadline", "期限", "最晚", "最迟", "到期"]
 
 # ---- 重要度线索 ----
 IMPORTANT_KEYWORDS = [
-    "论文", "审稿", "投稿", "汇报", "导师", "组会", "答辩", "基金", "报销", "缴费",
+    "重要", "论文", "审稿", "投稿", "汇报", "导师", "组会", "答辩", "基金", "报销", "缴费",
     "合同", "面试", "会议", "开会", "家人", "健康", "体检", "毕业", "学位", "考试",
     "成绩", "实习", "offer", "签证", "护照", "房租", "贷款", "保险", "手术", "医生",
     "医院", "必须", "务必", "一定要", "关键", "核心", "不能错过",
@@ -65,9 +65,9 @@ ACTION_WORDS = [
     "学", "复习", "联系", "确认", "安排", "处理", "搞定", "上传", "填", "签", "寄",
     "还", "洗", "修", "装", "催", "跟进", "落实", "检查", "核对", "更新", "补充",
     "起草", "翻译", "打印", "报名", "申请", "办理", "汇总", "排", "练", "背", "答",
-    "找", "问", "通知", "提醒", "送", "取", "拿", "借", "陪", "帮", "教", "抄",
+    "跑步", "吃药", "喝水", "散步", "运动", "睡觉", "起床", "吃饭", "出发", "找", "问", "通知", "提醒", "送", "取", "拿", "借", "陪", "帮", "教", "抄",
 ]
-MODAL_WORDS = ["需要", "必须", "务必", "记得", "别忘了", "待办", "todo", "尽快"]
+MODAL_WORDS = ["需要", "必须", "务必", "记得", "别忘了", "待办", "todo"]
 
 MATERIAL_WORDS = [
     "链接", "网址", "文章", "论文", "书", "笔记", "资料", "参考", "收藏", "pdf",
@@ -77,17 +77,25 @@ MATERIAL_WORDS = [
 
 WEEKDAY_MAP = {"一": 0, "二": 1, "三": 2, "四": 3, "五": 4, "六": 5, "日": 6, "天": 6}
 
-_FULL_DATE_RE = re.compile(r"(\d{4})\s*[-/年]\s*(\d{1,2})\s*[-/月]\s*(\d{1,2})\s*[日号]?")
-_MONTH_DAY_RE = re.compile(r"(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]")
-_DAY_ONLY_RE = re.compile(r"(?<![年月\d])(\d{1,2})\s*[日号](?!\d)")
+_URL_RE = re.compile(r"https?://[^\s，。；！？、]+", re.I)
+_FULL_DATE_RE = re.compile(r"(?<!\d)(\d{4})\s*[-/年]\s*(\d{1,2})\s*[-/月]\s*(\d{1,2})(?!\d)\s*[日号]?")
+_MONTH_DAY_RE = re.compile(r"(?<!\d)(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]")
+_DAY_ONLY_RE = re.compile(r"(?<![年月\d])(\d{1,2})\s*(?:日|号(?!线|楼|房|车|码))")
 _DAYS_LATER_RE = re.compile(r"(\d{1,3})\s*天后")
 _HOURS_RE = re.compile(r"(\d{1,3})\s*个?小时\s*(内|后|之内|以内)")
 _MINUTES_RE = re.compile(r"(\d{1,3})\s*分钟\s*(内|后|之内|以内)")
 _WEEKDAY_RE = re.compile(r"(下周|下星期|下礼拜|本周|这周|周|星期|礼拜)([一二三四五六日天])")
-_COLON_CLOCK_RE = re.compile(r"(\d{1,2}):(\d{2})")
-_CN_CLOCK_RE = re.compile(
-    r"(凌晨|早上|上午|中午|下午|傍晚|晚上|夜里)?\s*(\d{1,2})\s*[点时]\s*(半|(\d{1,2})\s*分)?"
+_CHINESE_HOURS = {word: i for i, word in enumerate("零 一 二 三 四 五 六 七 八 九 十 十一 十二".split())}
+_CHINESE_HOURS["两"] = 2
+# 中文数词需要时段限定，避免把“买一点水果”当成钟点。
+_CLOCK_RE = re.compile(
+    r"(?<!\d)(?:(凌晨|早上|上午|中午|下午|傍晚|晚上|夜里|今晚|明晚|昨晚)\s*"
+    r"(\d{1,2}|十二|十一|[零一二两三四五六七八九十])|(\d{1,2}))"
+    r"\s*(?:[:：](\d{1,2})(?!\d)|[点时](?!间|长)"
+    r"(?:\s*(半|\d{1,2}分(?!钟)|\d{2}(?![\d个份本件张人元页分])))?)"
 )
+_HALF_HOUR_RE = re.compile(r"半小时(?:后|内|之内|以内)")
+
 
 VOICE_QUESTION = "我听不了这段语音，能用一句话说下内容吗？"
 
@@ -103,29 +111,18 @@ def _safe_date(year: int, month: int, day: int) -> Optional[date]:
         return None
 
 
-def _parse_clock(text: str) -> Optional[time]:
-    m = _COLON_CLOCK_RE.search(text)
-    if m:
-        hour, minute = int(m.group(1)), int(m.group(2))
-        if 0 <= hour <= 23 and 0 <= minute <= 59:
-            return time(hour, minute)
-
-    m = _CN_CLOCK_RE.search(text)
-    if not m:
-        return None
-    period = m.group(1) or ""
-    hour = int(m.group(2))
-    if m.group(3) == "半":
-        minute = 30
-    elif m.group(4):
-        minute = int(m.group(4))
-    else:
-        minute = 0
-    if period in ("下午", "傍晚", "晚上", "夜里") and hour < 12:
+def _parse_clock(match: re.Match) -> Optional[time]:
+    period, hour, digits, colon_minutes, minutes = match.groups()
+    hour = hour or digits
+    hour = int(hour) if hour.isdigit() else _CHINESE_HOURS[hour]
+    minute = 30 if minutes == "半" else int((colon_minutes or minutes or "0").rstrip("分"))
+    if period in ("下午", "傍晚", "晚上", "夜里", "今晚", "明晚", "昨晚") and 1 <= hour < 12:
         hour += 12
-    elif period == "中午" and hour < 12:
+    elif period == "中午" and hour in (1, 2):
         hour += 12
-    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+    elif period in ("凌晨", "晚上", "夜里", "今晚", "明晚", "昨晚") and hour == 12:
+        hour = 0
+    if hour > 23 or minute > 59:
         return None
     return time(hour, minute)
 
@@ -146,20 +143,25 @@ def parse_time(text: str, now: datetime) -> Dict[str, Any]:
     }
     low = text.lower()
 
-    immediate = _hits(low, IMMEDIATE_WORDS)
+    negated = re.search(r"不(?:太|是很|是|那么)?紧急|不着急|不急|不太急", low)
+    info["explicitly_not_urgent"] = bool(negated)
+    immediate = _hits(low, IMMEDIATE_WORDS) if not negated else []
     if immediate:
         info["immediate"] = True
         info["phrase"] = immediate[0]
-    anytime = _hits(low, ANYTIME_WORDS)
+    anytime = [negated.group()] if negated else _hits(low, ANYTIME_WORDS)
     if anytime:
         info["anytime"] = True
         info["phrase"] = info["phrase"] or anytime[0]
     if _hits(low, DEADLINE_WORDS):
         info["deadline_word"] = True
 
-    clock = _parse_clock(text)
-    if clock is not None:
-        info["clock"] = True
+    clock_match = _CLOCK_RE.search(text)
+    clock = _parse_clock(clock_match) if clock_match else None
+    info["has_clue"] = bool(immediate or anytime or info["deadline_word"])
+    if clock_match and clock is None:
+        info["invalid"] = clock_match.group().strip()
+        return info
 
     due: Optional[datetime] = None
     use_clock = False
@@ -168,24 +170,29 @@ def parse_time(text: str, now: datetime) -> Dict[str, Any]:
     m = _FULL_DATE_RE.search(text)
     if m:
         d = _safe_date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
-        if d:
-            due, use_clock, phrase = datetime.combine(d, time(23, 59)), True, m.group(0)
-    if due is None:
+        if not d:
+            info["invalid"] = m.group().strip()
+            return info
+        due, use_clock, phrase = datetime.combine(d, time(23, 59)), True, m.group(0)
+    else:
         m = _MONTH_DAY_RE.search(text)
         if m:
             month, day = int(m.group(1)), int(m.group(2))
-            year = now.year
+            year = now.year + int((month, day) < (now.month, now.day))
+            if (month, day) == (2, 29):
+                while not calendar.isleap(year):
+                    year += 1
             d = _safe_date(year, month, day)
-            if d and d < now.date():
-                d = _safe_date(year + 1, month, day)
-            if d:
-                due, use_clock, phrase = datetime.combine(d, time(23, 59)), True, m.group(0)
+            if not d:
+                info["invalid"] = m.group().strip()
+                return info
+            due, use_clock, phrase = datetime.combine(d, time(23, 59)), True, m.group(0)
 
     if due is None:
         m = _MINUTES_RE.search(text)
         if m:
             due, phrase = now + timedelta(minutes=int(m.group(1))), m.group(0)
-    if due is None and "半小时" in text:
+    if due is None and _HALF_HOUR_RE.search(text):
         due, phrase = now + timedelta(minutes=30), "半小时"
     if due is None:
         m = _HOURS_RE.search(text)
@@ -198,12 +205,16 @@ def parse_time(text: str, now: datetime) -> Dict[str, Any]:
             due, use_clock, phrase = datetime.combine(d, time(23, 59)), True, m.group(0)
 
     if due is None:
-        for word, offset in (("大后天", 3), ("后天", 2), ("明天", 1), ("明日", 1), ("今天", 0), ("今晚", 0), ("今早", 0)):
+        for word, offset in (("大后天", 3), ("后天", 2), ("明天", 1), ("明日", 1), ("明晚", 1), ("昨天", -1), ("昨晚", -1), ("今天", 0), ("今晚", 0), ("今早", 0)):
             if word in text:
                 d = now.date() + timedelta(days=offset)
                 due, use_clock, phrase = datetime.combine(d, time(23, 59)), True, word
                 break
 
+    if due is None and "下月底" in text:
+        year, month = (now.year + 1, 1) if now.month == 12 else (now.year, now.month + 1)
+        d = date(year, month, calendar.monthrange(year, month)[1])
+        due, use_clock, phrase = datetime.combine(d, time(23, 59)), True, "下月底"
     if due is None and "月底" in text:
         last = calendar.monthrange(now.year, now.month)[1]
         d = date(now.year, now.month, last)
@@ -221,9 +232,13 @@ def parse_time(text: str, now: datetime) -> Dict[str, Any]:
             else:
                 d = now.date() + timedelta(days=(target - now.weekday()) % 7)
             due, use_clock, phrase = datetime.combine(d, time(23, 59)), True, m.group(0)
+        elif "下周末" in text:
+            d = now.date() + timedelta(days=12 - now.weekday())
+            due, use_clock, phrase = datetime.combine(d, time(23, 59)), True, "下周末"
         elif "下周" in text:
-            d = now.date() - timedelta(days=now.weekday()) + timedelta(days=7)
-            due, use_clock, phrase = datetime.combine(d, time(23, 59)), True, "下周"
+            # 只给出周次，没有指定哪一天。
+            info.update(has_clue=True, phrase=info["phrase"] or "下周")
+            return info
         elif "周末" in text:
             d = now.date() + timedelta(days=(5 - now.weekday()) % 7)
             due, use_clock, phrase = datetime.combine(d, time(23, 59)), True, "周末"
@@ -233,21 +248,28 @@ def parse_time(text: str, now: datetime) -> Dict[str, Any]:
         if m:
             day = int(m.group(1))
             d = _safe_date(now.year, now.month, day)
-            if d and d < now.date():
+            if not d or d < now.date():
                 year, month = (now.year + 1, 1) if now.month == 12 else (now.year, now.month + 1)
                 d = _safe_date(year, month, day)
-            if d:
-                due, use_clock, phrase = datetime.combine(d, time(23, 59)), True, m.group(0)
+            if not d:
+                info["invalid"] = m.group().strip()
+                return info
+            due, use_clock, phrase = datetime.combine(d, time(23, 59)), True, m.group(0)
 
     if due is None and clock is not None:
         due = datetime.combine(now.date(), clock)
         if due < now:
             due += timedelta(days=1)
-        cn = _CN_CLOCK_RE.search(text)
-        phrase = cn.group(0).strip() if cn else "今天"
+        phrase = clock_match.group().strip()
     elif due is not None and use_clock and clock is not None:
         due = datetime.combine(due.date(), clock)
+        if clock.hour == 0 and clock_match[1] in ("晚上", "夜里", "今晚", "明晚", "昨晚"):
+            if due.date() == date.max:
+                info["invalid"] = clock_match.group().strip()
+                return info
+            due += timedelta(days=1)
 
+    info["clock"] = clock is not None
     info["due_at"] = due
     if phrase:
         info["phrase"] = info["phrase"] or phrase
@@ -274,7 +296,7 @@ def make_title(text: str, source_ref: Optional[str] = None) -> str:
     if not base:
         return "（未命名）"
     base = base.splitlines()[0].strip()
-    base = re.sub(r"^[\s\-*#>•·\d.、)）]+", "", base)
+    base = re.sub(r"^[\s\-*#>•·]*(?:\d+(?:[、)）]|\.(?!\d))\s*)?", "", base)
     base = base.strip().rstrip("。；;，,！!？?")
     if len(base) > 40:
         base = base[:40] + "…"
@@ -308,12 +330,22 @@ def _needs_info(title: str, question: str, reason: str) -> Dict[str, Any]:
     }
 
 
+def _only_time(text: str) -> bool:
+    """模型也不能把只有时间的输入补成一件事情。"""
+    for pattern in (_FULL_DATE_RE, _MONTH_DAY_RE, _DAY_ONLY_RE, _WEEKDAY_RE, _CLOCK_RE,
+                    _DAYS_LATER_RE, _HOURS_RE, _MINUTES_RE, _HALF_HOUR_RE):
+        text = pattern.sub("", text)
+    return not re.sub(r"大后天|后天|明天|明日|明晚|昨天|昨晚|今天|今晚|今早|月底|下周|周末|"
+                      r"下午|上午|晚上|中午|早上|凌晨|傍晚|夜里|[\s，。！？、,!?]", "", text)
+
+
 def classify(
     raw_text: str,
     source_type: str = "text",
     source_ref: Optional[str] = None,
     answer: Optional[str] = None,
     now: Optional[datetime] = None,
+    model: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """规则判定。answer 存在时，把原文 + 回答一起重新判定。"""
     now = now or datetime.now()
@@ -337,20 +369,25 @@ def classify(
             "本期不做语音转写，听不出这段音频的内容。",
         )
 
-    low = text.lower()
-    time_info = parse_time(text, now)
+    # URL 和纯附件名是来源，不把路径里的日期、offer、todo 等当作指令。
+    content = _URL_RE.sub(" ", text)
+    if source_type == "file" and text == source_ref:
+        content = ""
+    low = content.lower()
+    time_info = parse_time(content, now)
 
-    action_hits = _hits(low, ACTION_WORDS) + _hits(low, MODAL_WORDS)
+    material_hits = _hits(low, MATERIAL_WORDS)
+    actions = re.sub(r"机器学习|教程|教学|学习资料|开发文档", "", low) if material_hits else low
+    action_hits = _hits(actions, ACTION_WORDS) + _hits(actions, MODAL_WORDS)
     hedge_hits = _hits(low, HEDGE_WORDS)
     idea_hits = _hits(low, IDEA_WORDS)
     event_hits = _hits(low, EVENT_WORDS)
-    material_hits = _hits(low, MATERIAL_WORDS)
-    is_reference = source_type in ("link", "file")
+    is_reference = source_type in ("link", "file") or bool(_URL_RE.search(text))
 
     # ---- 类型 ----
     if hedge_hits:
         kind, kind_why = "想法", "含「%s」，还不是确定要做的事" % hedge_hits[0]
-    elif time_info["has_clue"] and (time_info["clock"] or event_hits):
+    elif (time_info["clock"] and not _only_time(content)) or (event_hits and (time_info["has_clue"] or not action_hits)):
         why = "有具体时间点" if time_info["clock"] else "含「%s」这类日程事件" % event_hits[0]
         kind, kind_why = "日程", why
     elif action_hits:
@@ -358,8 +395,10 @@ def classify(
     elif idea_hits:
         kind, kind_why = "想法", "含「%s」" % idea_hits[0]
     elif material_hits or is_reference:
-        why = "含「%s」" % material_hits[0] if material_hits else "是%s" % ("链接" if source_type == "link" else "文件")
+        why = "含「%s」" % material_hits[0] if material_hits else "是%s" % ("链接" if source_type != "file" else "文件")
         kind, kind_why = "资料", why
+    elif model and model["status"] == "active" and not _only_time(content):
+        kind, kind_why = model["kind"], "模型识别出内容类型"
     else:
         phrase = time_info["phrase"]
         if phrase:
@@ -375,7 +414,11 @@ def classify(
     # ---- 重要度 ----
     important_hits = _hits(low, IMPORTANT_KEYWORDS)
     unimportant_hits = _hits(low, UNIMPORTANT_KEYWORDS)
-    if important_hits:
+    negated = re.search(r"不(?:太|是很|是|那么)?重要|无关紧要", low)
+    if negated:
+        importance = "low"
+        importance_why = "明确说明「%s」" % negated.group()
+    elif important_hits:
         importance = "high"
         importance_why = "含重要线索「%s」" % "、".join(important_hits[:3])
         if unimportant_hits:
@@ -389,7 +432,10 @@ def classify(
 
     # ---- 紧急度 ----
     due: Optional[datetime] = time_info["due_at"]
-    if time_info["immediate"]:
+    if time_info["explicitly_not_urgent"]:
+        urgency = "low"
+        urgency_why = "含「%s」，不急" % time_info["phrase"]
+    elif time_info["immediate"]:
         urgency = "high"
         urgency_why = "含「%s」，当下就要做" % time_info["phrase"]
     elif due is not None and due <= now + timedelta(days=URGENT_WINDOW_DAYS):
@@ -404,6 +450,12 @@ def classify(
     elif time_info["anytime"]:
         urgency = "low"
         urgency_why = "含「%s」，不急" % time_info["phrase"]
+    elif time_info.get("invalid"):
+        urgency = "low"
+        urgency_why = "「%s」不是有效日期或时间，未设置时间点" % time_info["invalid"]
+    elif time_info["phrase"] == "下周":
+        urgency = "low"
+        urgency_why = "只提到下周，未指定日期"
     elif time_info["deadline_word"]:
         urgency = "low"
         urgency_why = "提到截止但没给日期，无法判断是否临近"

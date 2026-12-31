@@ -90,6 +90,16 @@ def test_classified_entry_goes_straight_to_board(client):
     assert board["labels"]["Q1"] == "重要且紧急"
 
 
+def test_answer_with_partial_override_uses_new_classification(client):
+    item = client.post("/api/entries", json={"text": "明天"}).json()
+    path = "/api/entries/%d" % item["id"]
+    result = client.patch(path, json={"answer": "交论文", "urgency": "low"}).json()
+    assert result["quadrant"] == "Q2" and result["manual_override"]
+    assert result["due_at"]
+    edited = client.patch(path, json={"quadrant": "Q4"}).json()
+    assert edited["quadrant"] == "Q4" and edited["due_at"] == result["due_at"]
+
+
 def test_manual_quadrant_override(client):
     item = client.post("/api/entries", json={"text": "买牛奶", "source_type": "text"}).json()
     assert item["quadrant"] == "Q4"

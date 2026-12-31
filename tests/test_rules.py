@@ -250,3 +250,98 @@ def test_llm_build_maps_to_quadrant():
     assert result["engine"] == "llm"
     assert result["quadrant"] == "Q1"
     assert result["next_action"] == "立即做"
+
+
+YEAR_END = datetime(2026, 12, 31, 10)
+
+
+@pytest.mark.parametrize("text,due", [
+    ("明天交论文", "2027-01-01T23:59:00"),
+    ("周五开会", "2027-01-01T23:59:00"),
+    ("下周五下午三点半面试", "2027-01-08T15:30:00"),
+    ("1月2号下午3:30买3本书", "2027-01-02T15:30:00"),
+    ("2日9点交第3版论文", "2027-01-02T09:00:00"),
+    ("今晚8点开会", "2026-12-31T20:00:00"),
+    ("今晚12点开会", "2027-01-01T00:00:00"),
+    ("明天下午3点 10个人开会", "2027-01-01T15:00:00"),
+    ("上午10点20份材料交给导师", "2026-12-31T10:00:00"),
+    ("3号线换乘2号线去开会", None),
+    ("明晚八点开会", "2027-01-01T20:00:00"),
+    ("明天晚上8：05开会", "2027-01-01T20:05:00"),
+    ("中午11点开会", "2026-12-31T11:00:00"),
+    ("中午12点开会", "2026-12-31T12:00:00"),
+    ("中午一点开会", "2026-12-31T13:00:00"),
+    ("1月2日9点30开会", "2027-01-02T09:30:00"),
+    ("2月29日交论文", "2028-02-29T23:59:00"),
+    ("2028-02-29 9:30开会", "2028-02-29T09:30:00"),
+    ("半小时后回电话", "2026-12-31T10:30:00"),
+    ("下周开会", None),
+    ("开会", None),
+    ("整理资料半小时", None),
+    ("买一点水果", None),
+])
+def test_year_end(text, due):
+    result = rules.classify(text, now=YEAR_END)
+    assert result["status"] == "active"
+    assert result["title"] == text
+    assert result["due_at"] == due
+
+
+@pytest.mark.parametrize("text", [
+    "2027年2月29日9点开会", "2027-02-30 10:30开会", "13月1日交论文",
+    "明天25:30开会", "明天9点65分开会", "明天晚上24点开会",
+])
+def test_invalid_date_or_clock_does_not_fall_back_to_another_time(text):
+    result = rules.classify(text, now=YEAR_END)
+    assert result["due_at"] is None and result["quadrant"] == "Q2"
+    assert "未设置时间点" in result["reason"]
+
+
+def test_expired_and_window_boundary():
+    expired = rules.classify("昨天9点交论文", now=YEAR_END)
+    assert expired["due_at"] == "2026-12-30T09:00:00"
+    assert "已经过了" in expired["reason"]
+    assert rules.classify("1月3日10:00开会", now=YEAR_END)["quadrant"] == "Q1"
+    assert rules.classify("1月3日10:01开会", now=YEAR_END)["quadrant"] == "Q2"
+
+
+@pytest.mark.parametrize("text,quadrant", [
+    ("紧急，买牛奶", "Q3"), ("马上交论文", "Q1"), ("尽快买牛奶", "Q3"),
+    ("不紧急，明天交不重要的论文", "Q4"), ("不着急，明天交论文", "Q2"),
+    ("重要但不急，买牛奶", "Q2"), ("不重要但紧急，交论文", "Q3"),
+    ("准备组会汇报材料", "Q2"), ("明天下午3点", None),
+    ("参考资料：机器学习教程", "Q4"), ("https://example.org/2026-12-31/offer", "Q4"),
+])
+def test_model_and_rules_agree_on_explicit_signals(monkeypatch, text, quadrant):
+    def simulate(cfg, messages):
+        assert "当前时间：2026-12-31 10:00" in messages[1]["content"]
+        return ('{"kind":"任务","importance":"high","urgency":"high",'
+                '"due_at":"2020-01-01","reason":"虚构日期","next_action":"错误建议"}', None)
+
+    monkeypatch.setattr(llm.model_settings, "current", lambda: llm.model_settings.Config("", "", "dummy"))
+    monkeypatch.setattr(llm, "complete", simulate)
+    expected = rules.classify(text, now=YEAR_END)
+    result = engine.classify(text, now=YEAR_END)
+    assert result["quadrant"] == quadrant
+    for key in ("kind", "due_at", "quadrant", "importance", "urgency", "status", "reason", "next_action"):
+        assert result[key] == expected[key]
+    if text.startswith(("参考资料", "https:")):
+        assert result["kind"] == "资料" and result["due_at"] is None
+
+
+def test_model_cannot_ask_for_missing_time_or_ignore_answer(monkeypatch):
+    monkeypatch.setattr(llm, "is_enabled", lambda: True)
+    monkeypatch.setattr(llm, "classify", lambda *a, **kw: ({"status": "needs_info"}, None))
+    assert engine.classify("准备组会汇报材料", now=YEAR_END)["quadrant"] == "Q2"
+    result = engine.classify("明天", answer="下午3点开会", now=YEAR_END)
+    assert result["due_at"] == "2027-01-01T15:00:00"
+    assert result["quadrant"] == "Q1"
+
+
+def test_model_recognizes_an_action_outside_keyword_list(monkeypatch):
+    monkeypatch.setattr(llm, "is_enabled", lambda: True)
+    model = dict(status="active", title="遛狗", kind="任务", quadrant="Q1", due_at=None)
+    monkeypatch.setattr(llm, "classify", lambda *a, **kw: (model, None))
+    result = engine.classify("周五遛狗", now=YEAR_END)
+    assert result["engine"] == "llm" and result["title"] == "遛狗"
+    assert result["due_at"] == "2027-01-01T23:59:00" and result["quadrant"] == "Q3"

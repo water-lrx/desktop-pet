@@ -33,7 +33,7 @@ SYSTEM_PROMPT = """你是桌面宠物的分类引擎。用户会喂给你一段�
 判断标准：
 - 重要：论文、审稿、投稿、汇报、导师、组会、答辩、基金、报销、缴费、合同、面试、会议、家人、健康等；
   闲聊、随手记、可能、以后再说、随便看看等算不重要。没有任何重要线索时不要猜重要。
-- 紧急：有明确截止时间且临近算紧急；没有时间线索算不紧急。
+- 紧急：有明确截止时间且临近算紧急；明确说紧急、马上、尽快算紧急。不急、不紧急优先按不紧急，不重要优先按不重要。没有时间线索算不紧急，due_at 填 null。
 - 只有看不出"要做什么"时才提问：needs_info 置 true，question 写一个最关键的中文问题，
   其余字段照常尽力填写。内容只是应答、闲聊或完全无法理解时，也算看不出要做什么，必须提问，
   不要替用户判成「想法」或「无需行动」。只缺时间（没说哪天什么时候）不算信息不足，按不紧急处理，不要提问。
@@ -178,6 +178,7 @@ def classify(
     source_ref: Optional[str] = None,
     question: Optional[str] = None,
     answer: Optional[str] = None,
+    now: Optional[datetime] = None,
 ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
     """返回 (结果, 失败原因)。失败时结果为 None。"""
     cfg = model_settings.current()
@@ -191,7 +192,7 @@ def classify(
         user_parts.append("我之前问过：%s" % question)
     if answer:
         user_parts.append("用户补充：%s" % answer)
-    user_parts.append("当前时间：%s" % datetime.now().strftime("%Y-%m-%d %H:%M"))
+    user_parts.append("当前时间：%s" % (now or datetime.now()).strftime("%Y-%m-%d %H:%M"))
 
     content, error = complete(cfg, [
         {"role": "system", "content": SYSTEM_PROMPT},

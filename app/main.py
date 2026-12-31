@@ -155,8 +155,8 @@ def patch_entry(entry_id: int, payload: EntryPatch) -> Dict[str, Any]:
             importance = importance or default_importance
             urgency = urgency or default_urgency
         else:
-            importance = importance or entry["importance"] or "low"
-            urgency = urgency or entry["urgency"] or "low"
+            importance = importance or changes.get("importance", entry["importance"]) or "low"
+            urgency = urgency or changes.get("urgency", entry["urgency"]) or "low"
             quadrant = quadrant_of(importance, urgency)
 
         due_at = changes.get("due_at", entry["due_at"])
