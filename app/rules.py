@@ -85,14 +85,21 @@ _DAYS_LATER_RE = re.compile(r"(\d{1,3})\s*天后")
 _HOURS_RE = re.compile(r"(\d{1,3})\s*个?小时\s*(内|后|之内|以内)")
 _MINUTES_RE = re.compile(r"(\d{1,3})\s*分钟\s*(内|后|之内|以内)")
 _WEEKDAY_RE = re.compile(r"(下周|下星期|下礼拜|本周|这周|周|星期|礼拜)([一二三四五六日天])")
-_CHINESE_HOURS = {word: i for i, word in enumerate("零 一 二 三 四 五 六 七 八 九 十 十一 十二".split())}
-_CHINESE_HOURS["两"] = 2
-# 中文数词需要时段限定，避免把“买一点水果”当成钟点。
+_CN_DIGITS = {word: i for i, word in enumerate("零一二三四五六七八九")}
+_CN_DIGITS["两"] = 2
+# 无时段的中文钟点只接受句首、日期后等位置，避免把“买一点水果”当成钟点。
+_CN_HOUR = r"(?:十二|十一|[零一二两三四五六七八九十])"
+_CN_MINUTE = r"(?:[一二三四五六七八九]?十[一二三四五六七八九]?|零?[一二两三四五六七八九])"
+_BARE_CN_HOUR = (
+    r"(?:^|(?<=[\s，。天日号])|(?<=周[一二三四五六]))"
+    + _CN_HOUR + r"(?=点(?:$|[\s，。！？、,!?]|半|前|后|整|左右|[零一二两三四五六七八九十\d]+分|"
+    + "|".join(map(re.escape, ACTION_WORDS + EVENT_WORDS)) + r"))"
+)
 _CLOCK_RE = re.compile(
     r"(?<!\d)(?:(凌晨|早上|上午|中午|下午|傍晚|晚上|夜里|今晚|明晚|昨晚)\s*"
-    r"(\d{1,2}|十二|十一|[零一二两三四五六七八九十])|(\d{1,2}))"
-    r"\s*(?:[:：](\d{1,2})(?!\d)|[点时](?!间|长)"
-    r"(?:\s*(半|\d{1,2}分(?!钟)|\d{2}(?![\d个份本件张人元页分])))?)"
+    rf"(\d{{1,2}}|{_CN_HOUR})|(\d{{1,2}}|{_BARE_CN_HOUR}))"
+    r"\s*(?:[:：](\d{1,2})(?!\d)|[点时](?!间|长|\s*(?:建议|要求|意见|说明|重点|注意事项))"
+    rf"(?:\s*(半|(?:\d{{1,2}}|{_CN_MINUTE})分(?!钟)|\d{{2}}(?![\d个份本件张人元页分])))?)"
 )
 _HALF_HOUR_RE = re.compile(r"半小时(?:后|内|之内|以内)")
 
@@ -111,11 +118,19 @@ def _safe_date(year: int, month: int, day: int) -> Optional[date]:
         return None
 
 
+def _clock_number(value: str) -> int:
+    if value.isdigit():
+        return int(value)
+    tens, sep, units = value.partition("十")
+    if sep:
+        return _CN_DIGITS.get(tens, 1) * 10 + _CN_DIGITS.get(units, 0)
+    return _CN_DIGITS[value[-1]]
+
+
 def _parse_clock(match: re.Match) -> Optional[time]:
     period, hour, digits, colon_minutes, minutes = match.groups()
-    hour = hour or digits
-    hour = int(hour) if hour.isdigit() else _CHINESE_HOURS[hour]
-    minute = 30 if minutes == "半" else int((colon_minutes or minutes or "0").rstrip("分"))
+    hour = _clock_number(hour or digits)
+    minute = 30 if minutes == "半" else _clock_number((colon_minutes or minutes or "0").rstrip("分"))
     if period in ("下午", "傍晚", "晚上", "夜里", "今晚", "明晚", "昨晚") and 1 <= hour < 12:
         hour += 12
     elif period == "中午" and hour in (1, 2):

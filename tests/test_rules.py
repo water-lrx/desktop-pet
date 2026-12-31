@@ -257,6 +257,12 @@ YEAR_END = datetime(2026, 12, 31, 10)
 
 @pytest.mark.parametrize("text,due", [
     ("明天交论文", "2027-01-01T23:59:00"),
+    ("明天下午三点交报告", "2027-01-01T15:00:00"),
+    ("上午十点十五分开会", "2026-12-31T10:15:00"),
+    ("上午十点零五分开会", "2026-12-31T10:05:00"),
+    ("明天两点交报告", "2027-01-01T02:00:00"),
+    ("下午两点开会", "2026-12-31T14:00:00"),
+    ("3点交2份报告", "2027-01-01T03:00:00"),
     ("周五开会", "2027-01-01T23:59:00"),
     ("下周五下午三点半面试", "2027-01-08T15:30:00"),
     ("1月2号下午3:30买3本书", "2027-01-02T15:30:00"),
@@ -289,12 +295,31 @@ def test_year_end(text, due):
 
 @pytest.mark.parametrize("text", [
     "2027年2月29日9点开会", "2027-02-30 10:30开会", "13月1日交论文",
-    "明天25:30开会", "明天9点65分开会", "明天晚上24点开会",
+    "明天25:30开会", "明天9点65分开会", "明天晚上24点开会", "上午十点六十分开会",
 ])
 def test_invalid_date_or_clock_does_not_fall_back_to_another_time(text):
     result = rules.classify(text, now=YEAR_END)
     assert result["due_at"] is None and result["quadrant"] == "Q2"
     assert "未设置时间点" in result["reason"]
+
+
+@pytest.mark.parametrize("text,due", [
+    ("明天下午三点半", "2027-01-01T15:30:00"),
+    ("周五晚上八点", "2027-01-01T20:00:00"),
+    ("上午十点十五分", "2026-12-31T10:15:00"),
+    ("晚上十一点半", "2026-12-31T23:30:00"),
+    ("两点", "2027-01-01T02:00:00"),
+])
+def test_time_only_waits_for_action_and_keeps_clock(text, due):
+    assert rules.classify(text, now=YEAR_END)["status"] == "needs_info"
+    assert rules.classify(text, answer="交报告", now=YEAR_END)["due_at"] == due
+
+
+@pytest.mark.parametrize("text", [
+    "三点建议", "三点要求", "两个重点", "整理3点建议", "交3点要求", "一点水果", "三点水",
+])
+def test_point_as_quantity_is_not_clock(text):
+    assert not rules.parse_time(text, YEAR_END)["has_clue"]
 
 
 def test_expired_and_window_boundary():
