@@ -1,4 +1,4 @@
-"""Build the local catalog from the three original static/pet PNGs."""
+"""Build the local catalog from recolored and custom poses."""
 import hashlib
 import io
 import json
@@ -10,10 +10,11 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "static" / "skins"
 # Stripe, midtone and sunlit fur. Keep eyes, ear pinks and cream bib intact.
-PALETTES = {
+SKINS = {
     "mist": ("雾蓝", ("#304767", "#637fa1", "#afd4e5")),
     "peach": ("桃酥", ("#9c405a", "#da7280", "#ffa9ac")),
     "mint": ("青团", ("#25594c", "#469882", "#a2ddba")),
+    "shinchan": ("蜡笔小新", None),
 }
 
 
@@ -34,13 +35,15 @@ def tint(pixel, colors):
 def build():
     OUT.mkdir(exist_ok=True)
     catalog = {}
-    for key, (name, palette) in PALETTES.items():
-        colors = [bytes.fromhex(color[1:]) for color in palette]
+    for key, (name, palette) in SKINS.items():
+        source = ROOT / "static/pet" if palette else ROOT / "tools" / key
+        colors = [bytes.fromhex(color[1:]) for color in palette] if palette else None
         package = OUT / (key + ".zip")
         with zipfile.ZipFile(package, "w") as archive:
             for pose in ("idle", "question", "remind"):
-                with Image.open(ROOT / "static/pet" / (pose + ".png")) as image:
-                    image.putdata([tint(pixel, colors) for pixel in image.getdata()])
+                with Image.open(source / (pose + ".png")) as image:
+                    if colors:
+                        image.putdata([tint(pixel, colors) for pixel in image.getdata()])
                     data = io.BytesIO()
                     image.save(data, "PNG")
                     info = zipfile.ZipInfo(pose + ".png")

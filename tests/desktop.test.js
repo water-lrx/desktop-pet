@@ -88,6 +88,7 @@ user.SendMessageW(hwnd, 0x202, 0, center)
         await page.click("#desktopFull");
         await page.waitForFunction(() => innerWidth > 400 && innerWidth <= screen.availWidth && innerHeight <= screen.availHeight);
         assert.equal(await page.isVisible("#viewSwitch"), true);
+        assert.notEqual(await page.evaluate(() => getComputedStyle(document.body).userSelect), "none");
         assert.equal(await page.isVisible("#desktopExit"), true);
         await page.click("#skinOpen");
         const skin = i === 1 ? "mist" : "orange";
@@ -96,6 +97,7 @@ user.SendMessageW(hwnd, 0x202, 0, center)
         await page.keyboard.press("Escape");
         assert.equal(await page.isVisible("#skinShop"), false);
         assert.equal(await page.isVisible("#viewSwitch"), true);
+        assert.notEqual(await page.evaluate(() => getComputedStyle(document.body).userSelect), "none");
         // Drag the title, then the empty space on the second visit.
         const bar = await page.locator("#desktopTitle").boundingBox();
         const x = bar.x + bar.width * (i === 1 ? 0.5 : 0.25);

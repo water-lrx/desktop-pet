@@ -10,5 +10,9 @@
   "mint": {
     "name": "青团",
     "sha256": "ed4fe13494f754de30dde94bf13303986677006cea7feec3d1fb83ec884d0be1"
+  },
+  "shinchan": {
+    "name": "蜡笔小新",
+    "sha256": "baa1b1fbb3186fbe74262552e39fc5c35ecd0f4b24429bff5d4f2e7a85439daf"
   }
 }

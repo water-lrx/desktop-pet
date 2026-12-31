@@ -63,6 +63,7 @@
       <button type="button" class="chip active" data-view="board">看板</button>
       <button type="button" class="chip" data-view="calendar">日历</button>
       <button type="button" class="btn" id="skinOpen" aria-haspopup="dialog">换形象</button>
+      <button type="button" class="btn" id="updateOpen" aria-haspopup="dialog">检查更新</button>
     </div>
 
     <div id="boardView">
@@ -139,9 +140,14 @@
   <div id="skinList"></div>
   <div id="skinMessage" role="status"></div>
 </dialog>
+<dialog id="updateDialog" aria-labelledby="updateHeading">
+  <header><h2 id="updateHeading">检查更新</h2><button type="button" class="btn" id="updateClose">关闭</button></header>
+  <p id="updateStatus">准备检查…</p><div id="updateDetails"></div>
+</dialog>
 <script src="/holidays.js"></script>
 <script src="/app.js"></script>
 <script src="/desktop.js"></script>
 <script src="/skins.js"></script>
+<script src="/update.js"></script>
 </body>
 </html>

@@ -22,11 +22,11 @@ pip install -r requirements.txt
 
 ## 内置形象
 
-在完整页面或浏览器看板右上角点击“换形象”。小橘随应用提供，雾蓝、桃酥和青团可点“下载并使用”。切换后返回桌宠即可看到新形象。已下载的形象点“使用”即可换回。
+在完整页面或浏览器看板右上角点击“换形象”。小橘随应用提供，雾蓝、桃酥、青团和蜡笔小新可点“下载并使用”。切换后返回桌宠即可看到新形象。已下载的形象点“使用”即可换回。
 
 形象包通过当前应用的本地 HTTP 服务下载，不依赖外网。后端校验 SHA-256、ZIP 文件清单和 CRC 后，原子写入数据库同级的 `skins/` 目录（默认 `data/skins/`），再将选择保存到 SQLite 的 `pet_settings` 表。下载失败可以重试，已选包丢失或损坏时回退到小橘。
 
-在项目根目录运行 `python tools/build_skins.py` 可重新生成 `static/skins/` 下的预览、ZIP 和校验清单。三套形象均由仓库原有 `static/pet/{idle,question,remind}.png` 通过脚本内的配色表派生，逐像素保留原始透明通道。替换形象包后需重启服务读取新清单。
+在项目根目录运行 `python tools/build_skins.py` 可重新生成 `static/skins/` 下的预览、ZIP 和校验清单。蜡笔小新的挥手、思考和提醒姿势来自 `tools/shinchan/` 下的三张透明 PNG。雾蓝、桃酥和青团由仓库原有 `static/pet/{idle,question,remind}.png` 通过脚本内的配色表派生，逐像素保留原始透明通道。替换形象包后需重启服务读取新清单。
 
 ## 浏览器运行
 
@@ -149,3 +149,13 @@ data/       SQLite 数据（已 gitignore）
 - 日历只显示有 `due_at` 的条目；跨月的相邻日期格子不显示别的月份的条目。
 - LLM 后端已用真实模型（DeepSeek）跑过任务、日程、想法、资料、有无时间线索和信息不足这几类输入，
   结构都符合 schema；提问尺度对齐规则引擎（只在看不出要做什么时问，链接和文件直接算资料）。
+## Windows 便携包
+
+在 Windows 的 Python 3.9+ 环境运行以下命令即可生成无需安装 Python 的便携包。构建会在 `dist/releases` 之外生成 `dist/DesktopPet-<版本>-windows-x64` 目录及同名 zip 文件，zip 内包含 `DesktopPet.exe`。
+
+```powershell
+python -m pip install -r requirements.txt pyinstaller
+python tools/build_windows.py --version 0.1.0
+```
+
+双击 `DesktopPet.exe` 启动桌面宠物。发布时将 zip 上传到 GitHub Release，更新接口会在 `assets` 字段返回每个资产的直接下载地址。

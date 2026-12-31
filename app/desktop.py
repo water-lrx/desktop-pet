@@ -279,6 +279,10 @@ class DesktopApi:
             except Exception:
                 pass
 
+    def open_url(self, url: str):
+        import webbrowser
+        webbrowser.open(url)
+
     def notify(self, message: str):
         _beep()
 
@@ -309,7 +313,7 @@ def run_desktop(port: int = 0, host: str = "127.0.0.1", debug: bool = False) -> 
     window = webview.create_window(
         "桌面宠物", server.url + "/index.html?desktop=1", width=PET_SIZE[0], height=PET_SIZE[1], min_size=(1, 1),
         frameless=True, easy_drag=False, transparent=os.name != "nt", hidden=os.name == "nt",
-        on_top=True, resizable=False, js_api=api,
+        on_top=True, resizable=False, text_select=True, js_api=api,
     )
     api._window = window
 
