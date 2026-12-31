@@ -60,6 +60,11 @@ body {
   border-radius: 18px 18px 0 0;
   background: #fff0d9 url("/window.png") center bottom / cover no-repeat;
 }
+.feed-heading.evening {
+  background-color: #f6ddce;
+  background-image: url("/window-evening.png");
+}
+.evening #petNote, .evening #petAsk { color: #713820; }
 .companion { height: 82%; align-self: end; padding: 0 0 6% 10%; min-height: 0; }
 .companion img { width: 100%; object-position: center bottom; }
 .feed-heading strong { font-size: 20px; letter-spacing: .03em; }

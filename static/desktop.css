@@ -7,6 +7,7 @@
 .desktop-mode[data-desktop="quick"] .app { display: block; }
 .desktop-mode[data-desktop="quick"] textarea { height: 80px; }
 [data-desktop="quick"] .feed-heading { height: 104px; grid-template-columns: 42% 1fr; }
+[data-desktop="quick"] .feed-heading.evening { background-size: 100% 125%; }
 [data-desktop="quick"] .feed-heading strong { font-size: 18px; }
 [data-desktop="quick"] .app { padding: 56px 10px 8px; }
 .desktop-controls {

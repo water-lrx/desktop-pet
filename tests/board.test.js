@@ -11,6 +11,39 @@ async function desktop(t) {
   return {page, url, errors};
 }
 
+test("窗景按本地六点和十八点切换，后台唤回不影响输入", async t => {
+  const {page, url, errors} = await openPet(t);
+  await page.clock.install({time:new Date("2027-01-01T05:59:00")});
+  await page.clock.pauseAt(new Date("2027-01-01T05:59:59"));
+  await page.setViewportSize({width:372, height:428});
+  await page.goto(url + "/?desktop=1");
+  await page.evaluate(() => dispatchEvent(new Event("pet-open")));
+  await page.waitForSelector("#board .quad", {state:"attached"});
+  await page.fill("#feedText", "周六买牛奶");
+  await page.evaluate(() => {
+    window.draftNode = document.activeElement;
+    draftNode.setSelectionRange(2, 3);
+  });
+  async function check(evening) {
+    const scene = await page.locator(".feed-heading").evaluate(node => getComputedStyle(node).backgroundImage);
+    assert.ok(scene.endsWith((evening ? "/window-evening.png" : "/window.png") + '")'), scene);
+    assert.deepEqual(await page.evaluate(() => [
+      draftNode === document.activeElement, draftNode.value, draftNode.selectionStart, draftNode.selectionEnd,
+    ]), [true, "周六买牛奶", 2, 3]);
+  }
+  await check(true);
+  await page.clock.fastForward(1000);
+  await check(false);
+  await page.clock.fastForward(12 * 3600000 - 1);
+  await check(false);
+  await page.clock.fastForward(1);
+  await check(true);
+  await page.clock.setSystemTime(new Date("2027-01-02T07:15:00"));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await check(false);
+  assert.deepEqual(errors, []);
+});
+
 test("快捷喂食保留草稿，输入法与丢失响应后的重试", async t => {
   const {page, url, errors} = await desktop(t);
   const input = page.locator("#feedText");

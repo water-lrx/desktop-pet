@@ -535,11 +535,43 @@ function renderEntries() {
 
 let showAllDates = false;
 let agendaTimer;
+let agendaWake = null;
+
+// Share one timeout with the agenda. A change of light only touches the scene.
+function syncWindowScene() {
+  const now = new Date();
+  const hour = now.getHours();
+  document.querySelector(".feed-heading").classList.toggle("evening", hour < 6 || hour >= 18);
+  const boundary = new Date(now).setHours(hour < 6 ? 6 : hour < 18 ? 18 : 30, 0, 0, 0);
+  clearTimeout(agendaTimer);
+  const wake = agendaWake;
+  if (wake && wake.at <= boundary) {
+    agendaTimer = setTimeout(() => {
+      agendaWake = null;
+      syncWindowScene();
+      wake.update();
+    }, Math.max(0, wake.at - now));
+  } else {
+    agendaTimer = setTimeout(syncWindowScene, boundary - now);
+  }
+}
+
+function scheduleWake(at, update) {
+  agendaWake = { at, update };
+  syncWindowScene();
+}
+
+syncWindowScene();
+window.addEventListener("pet-open", syncWindowScene);
+window.addEventListener("pageshow", syncWindowScene);
+window.addEventListener("focus", syncWindowScene);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) syncWindowScene();
+});
 
 // A long-lived desktop window can stay open past a deadline. Leave a focused
 // control and any in-progress answer intact until the user moves away.
 function scheduleAgenda(upcoming) {
-  clearTimeout(agendaTimer);
   const now = new Date();
   const midnight = new Date(now).setHours(24, 0, 0, 0);
   const next = upcoming.find(item => dueDate(item).startsWith(calData.today + " "));
@@ -548,14 +580,14 @@ function scheduleAgenda(upcoming) {
     const focused = document.activeElement;
     if ($("agenda").contains(focused) || (Date.now() >= midnight &&
         (detailId !== null || focused.closest("#questionsList, #entryList, #calGrid, dialog")))) {
-      agendaTimer = setTimeout(update, 15000);
+      scheduleWake(Date.now() + 15000, update);
     } else if (Date.now() >= midnight) {
-      refresh().catch(() => { agendaTimer = setTimeout(update, 60000); });
+      refresh().catch(() => scheduleWake(Date.now() + 60000, update));
     } else {
       renderAgenda();
     }
   }
-  agendaTimer = setTimeout(update, Math.max(1000, Math.min(midnight, deadline) - now));
+  scheduleWake(Math.max(now.getTime() + 1000, Math.min(midnight, deadline)), update);
 }
 
 $("allPending").onclick = () => showResults("pending", "");
