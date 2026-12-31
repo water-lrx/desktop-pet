@@ -280,6 +280,20 @@ class DesktopApi:
             except Exception:
                 pass
 
+    def backup_folder(self, choose):
+        import webview
+        from app import backups
+        if self._window.get_current_url() != getattr(self, "_data_url", None):
+            return False
+        if choose:
+            picked = self._window.create_file_dialog(webview.FileDialog.FOLDER)
+            if not picked:
+                return False
+            backups.directory(picked[0])
+        else:
+            os.startfile(backups.directory())
+        return True
+
     def _local(self):
         return self._updates and self._window.get_current_url() == self._updates.url
 
@@ -336,6 +350,7 @@ def run_desktop(port: int = 0, host: str = "127.0.0.1", debug: bool = False) -> 
     api._window = window
     from app.updater import Updates
     updates = Updates(server.url + "/index.html?desktop=1")
+    api._data_url = updates.url if host == "127.0.0.1" else ""
     api._updates = updates if updates.supported() and host == "127.0.0.1" and not debug else None
 
     listener = threading.Thread(

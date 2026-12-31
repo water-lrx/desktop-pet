@@ -9,7 +9,8 @@ def test_desktop_parser_and_ephemeral_port():
     assert 1024 < port < 65536
 
 
-def test_desktop_server_lifecycle_without_entries():
+def test_desktop_server_lifecycle_without_entries(tmp_path, monkeypatch):
+    monkeypatch.setenv("PET_DB_PATH", str(tmp_path / "test.db"))
     server = DesktopServer(port=0).start()
     try:
         assert server.port != 8000

@@ -1,6 +1,6 @@
 """Build a portable Windows release with PyInstaller.
 
-Usage: python tools/build_windows.py [--version 0.1.2]
+Usage: python tools/build_windows.py [--version 0.1.3]
 The resulting zip is written to dist/releases and contains DesktopPet.exe.
 """
 from __future__ import annotations

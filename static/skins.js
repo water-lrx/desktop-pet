@@ -76,6 +76,7 @@
     }
   }
 
+  window.reloadSkins = load;
   $("skinOpen").onclick = () => {
     shop.showModal();
     load();

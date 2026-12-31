@@ -19,6 +19,14 @@ FIELDS = [
 ]
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS backup_policy (
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    config TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pet_clock (
+    id INTEGER PRIMARY KEY CHECK(id=1),
+    state TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS pet_settings (
     id INTEGER PRIMARY KEY CHECK(id=1),
     skin TEXT NOT NULL

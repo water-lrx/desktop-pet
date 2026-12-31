@@ -379,9 +379,29 @@ function initPomodoro() {
   }
 
   let state = restore();
+  let writes = Promise.resolve();
+  const sync = value => {
+    writes = writes.then(() => dataCall("clock", JSON.stringify(value))).catch(() => {
+      $("clockMessage").textContent = "番茄钟同步失败，请检查本地存储";
+    });
+  };
+  window.flushClock = () => writes;
+  window.loadClock = async (afterRestore = false) => {
+    const before = state;
+    const { clock } = await dataCall("clock");
+    if (before !== state) return;
+    if (clock || afterRestore) {
+      state = clock || ready("focus");
+      try {
+        if (afterRestore) localStorage.setItem(key, JSON.stringify(state));
+      } catch {}
+      render();
+    } else if (state.status !== "ready") sync(state);
+  };
 
   function change(next) {
     state = next;
+    sync(next);
     try {
       localStorage.setItem(key, JSON.stringify(state));
     } catch (err) { /* 仅在内存中保留 */ }
@@ -816,5 +836,15 @@ if (SpeechRecognition) {
   });
 }
 
+async function dataCall(action, body) {
+  const response = await fetch("/api/data/" + action, {
+    method: "POST", headers: {"X-Pet-Data": "1"}, body, keepalive: action === "clock",
+  });
+  const result = await response.json();
+  if (!response.ok) throw Error(result.detail);
+  return result;
+}
+
 initPomodoro();
+window.loadClock().catch(() => {});
 refresh();
