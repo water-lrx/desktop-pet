@@ -139,3 +139,52 @@ def test_double_click_dispatches_one_open_and_drag_updates_pet(desktop_ui):
     api.resize(372, 428)
     api.resize(*desktop.PET_SIZE)
     assert (f.Left, f.Top) == (132, 111)
+
+
+def test_clock_follows_pose_without_layout_or_activation(desktop_ui):
+    f, api = desktop_ui.form, desktop_ui.api
+    f.SetBounds(100, 100, 106, 128)
+    paint = sys.modules["app.layered"].paint
+    api.pet_clock("focus", "ready", 1500, 1)
+    api.pet_clock("focus", "running", 0, 0)
+    api.pet_clock("focus", "running", 1, float("nan"))
+    paint.assert_not_called()
+    tick = ("focus", "running", 1, 0.0001)
+    api.pet_clock(*tick)
+    api.pet_clock(*tick)
+    paint.assert_called_once()
+    api.pose("question")
+    assert paint.call_args.args[-2:] == (api._frames["question"], tick)
+    api.pet_clock("focus", "finished", 0, 0)
+    assert paint.call_args.args[-2:] == (api._frames["question"], None)
+    api.pose("remind")
+    api.resize(372, 428)
+    paint.reset_mock()
+    paused = ("rest", "paused", 300, 1)
+    api.pet_clock(*paused)
+    paint.assert_not_called()
+    api.resize(*desktop.PET_SIZE)
+    assert paint.call_args.args[-2:] == (api._frames["remind"], paused)
+    assert (f.Left, f.Top, f.Width, f.Height) == (100, 100, 106, 128)
+    f.Activate.assert_not_called()
+    f.Show.assert_not_called()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows per-pixel compositor")
+@pytest.mark.parametrize("width,height", [(106, 128), (132, 160), (159, 192), (212, 256)])
+def test_clock_alpha_and_stable_hit_area(width, height):
+    from app.layered import _clock_pixels, _pixels
+    path = desktop.PET_DIR / "idle.png"
+    start = _clock_pixels(path, width, height, ("focus", "running", 1500, 1))
+    end = _clock_pixels(path, width, height, ("rest", "paused", 1, 0.001))
+    strip = round(height * 24 / 128)
+    assert len(start) == width * height * 4
+    assert start != end and start[3::4] == end[3::4]
+
+    def feet(pixels):
+        return max(i // width for i, a in enumerate(pixels[3::4]) if a >= 128)
+
+    assert feet(start) == feet(_pixels(path, width, height))
+    assert start[strip * width * 4:] == end[strip * width * 4:]
+    assert not start[3] and not start[width * 4 - 1]
+    assert all(max(b, g, r) <= a for b, g, r, a in zip(*[start[i::4] for i in range(4)]))

@@ -1,0 +1,30 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const fs = require("node:fs");
+const script = fs.readFileSync(require.resolve("../static/pet-clock.js"), "utf8");
+
+test("the native badge follows restored and coalesced page ticks without a timer", async () => {
+  const events = {};
+  const window = { addEventListener(name, fn) { events[name] = fn; } };
+  vm.runInNewContext(script, { window, URLSearchParams, location: { search: "?desktop=1" } });
+  const sync = window.syncPetClock;
+  const calls = [];
+  sync("focus", "ready", 1500, 1);
+  let release;
+  const blocked = new Promise(resolve => { release = resolve; });
+  const api = { pet_clock(...args) { calls.push(args); return blocked; } };
+  window.pywebview = { api };
+  await events.pywebviewready();
+  assert.equal(calls.length, 0);
+  delete window.pywebview;
+  sync("focus", "running", 100, 0.066);
+  sync("focus", "paused", 99, 0.065);
+  window.pywebview = { api };
+  const pending = events.pywebviewready();
+  sync("focus", "running", 99, 0.065);
+  sync("focus", "finished", 0, 0);
+  release();
+  await pending;
+  assert.deepEqual(calls, [["focus", "paused", 99, 0.065], ["focus", "finished", 0, 0]]);
+});

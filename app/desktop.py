@@ -154,20 +154,46 @@ class DesktopApi:
         self._work_area = None
         self._size = PET_SIZE
         self._pose = "idle"
+        self._clock = None
         self._frames = skins.frames(skins.current()) if winforms else {}
+
+    def _paint_pet(self, form):
+        from app.layered import paint
+        if self._size == PET_SIZE and form.Visible:
+            paint(form.Handle.ToInt32(), form.Width, form.Height, self._frames[self._pose], self._clock)
+
+    def pet_clock(self, phase, status, seconds, fraction):
+        if not self._winforms:
+            return
+        clock = None
+        if status in ("running", "paused"):
+            if (phase not in ("focus", "rest") or type(seconds) is not int
+                    or not 1 <= seconds <= 5999 or type(fraction) not in (int, float)
+                    or not 0 <= fraction <= 1):
+                return
+            clock = (phase, status, seconds, fraction)
+        elif status not in ("ready", "finished"):
+            return
+        from System import Action
+        form = self._window.native
+
+        def update():
+            if self._clock != clock:
+                self._clock = clock
+                self._paint_pet(form)
+
+        form.Invoke(Action(update))
 
     def refresh_skin(self):
         if not self._winforms:
             return
         from System import Action
-        from app.layered import paint
         form = self._window.native
         frames = skins.frames(skins.current())
 
         def update():
             self._frames = frames
-            if self._size == PET_SIZE and form.Visible:
-                paint(form.Handle.ToInt32(), form.Width, form.Height, frames[self._pose])
+            self._paint_pet(form)
 
         form.Invoke(Action(update))
 
@@ -175,14 +201,12 @@ class DesktopApi:
         if not self._winforms or state not in ("idle", "question", "remind"):
             return
         from System import Action
-        from app.layered import paint
         form = self._window.native
 
         def update():
             if state != self._pose:
                 self._pose = state
-                if self._size == PET_SIZE and form.Visible:
-                    paint(form.Handle.ToInt32(), form.Width, form.Height, self._frames[state])
+                self._paint_pet(form)
 
         form.Invoke(Action(update))
 
@@ -292,7 +316,7 @@ class DesktopApi:
             form.SetBounds(x, y, width, height)
             self._work_area = area, dpi
             if size == PET_SIZE:
-                paint(hwnd, width, height, self._frames[self._pose])
+                paint(hwnd, width, height, self._frames[self._pose], self._clock)
             self._size = size
             if show:
                 form.Show()
