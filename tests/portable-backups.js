@@ -9,11 +9,20 @@ const assert = require("node:assert/strict");
 
 const key = require("node:crypto").randomBytes(24).toString("hex");
 const calls = [];
+let lists = 0;
 const mock = require("node:http").createServer((req, res) => {
   let raw = "";
   req.on("data", chunk => raw += chunk);
   req.on("end", () => {
     assert.ok(req.headers.authorization === "Bearer " + key);
+    if (req.method === "GET") {
+      if (req.url === "/empty/models") return res.end(JSON.stringify({data: []}));
+      if (req.url === "/auth/models") return res.writeHead(401).end(key);
+      if (req.url === "/models") return res.writeHead(404).end();
+      assert.equal(req.url, "/v1/models");
+      lists++;
+      return res.end(JSON.stringify({data: ["fail", "tts-1", "deepseek-flash", "deepseek-flash", "mock-chat"].map(id => ({id}))}));
+    }
     assert.equal(req.url, "/v1/chat/completions");
     const { model, messages } = JSON.parse(raw);
     calls.push(messages);
@@ -37,11 +46,30 @@ async function checkModel(page, iteration) {
     await shot("model-settings");
     assert.equal(await page.getAttribute("#modelKey", "type"), "password");
     assert.equal(calls.length, 0);
-    await page.fill("#modelBase", "http://127.0.0.1:" + mock.address().port + "/v1");
-    await page.fill("#modelName", "mock");
+    const origin = "http://127.0.0.1:" + mock.address().port;
+    for (const [path, hint] of [["/empty", "没有可用"], ["/auth", "密钥无效"]]) {
+      await page.fill("#modelBase", origin + path);
+      await page.fill("#modelKey", key);
+      await page.click("#modelDiscover");
+      await message(hint);
+      assert.equal(calls.length, 0);
+      assert.ok(!(await page.textContent("#modelMessage")).includes(key));
+      await shot("model" + path.slice(1));
+    }
+    await page.fill("#modelBase", origin);
+    assert.equal(await page.inputValue("#modelKey"), "");
     await page.fill("#modelKey", key);
-    await page.click("#modelTest");
-    await message("连接成功");
+    assert.equal(lists, 0);
+    await page.click("#modelDiscover");
+    await message("对话测试成功");
+    assert.equal(lists, 1);
+    assert.equal(await page.inputValue("#modelList"), "deepseek-flash");
+    assert.equal(await page.locator("#modelList option").count(), 4);
+    await shot("model-import");
+    assert.equal(await page.inputValue("#modelBase"), origin + "/v1");
+    await page.selectOption("#modelList", "mock-chat");
+    assert.equal(await page.textContent("#modelMessage"), "");
+    await page.selectOption("#modelList", "deepseek-flash");
     assert.deepEqual(calls, [[{role:"user", content:"Reply OK"}]]);
     assert.ok(!fs.existsSync(file));
     await page.click("#modelSave");
@@ -63,6 +91,18 @@ async function checkModel(page, iteration) {
     await page.click("#modelTest");
     await message("连接成功");
     await shot("model-restart");
+    assert.equal(await page.inputValue("#modelName"), "deepseek-flash");
+    assert.equal(lists, 1);
+    await page.fill("#modelName", "fail");
+    const before = calls.length;
+    await page.click("#modelDiscover");
+    await message("对话测试失败");
+    await shot("model-chat-failed");
+    assert.equal(calls.length, before + 1);
+    await page.fill("#modelKey", "temporary-change");
+    assert.ok(await page.isHidden("#modelList"));
+    assert.equal(await page.inputValue("#modelName"), "");
+    await page.fill("#modelKey", "");
     await page.fill("#modelName", "fail");
     await page.click("#modelSave");
     await message("已保存");
@@ -85,13 +125,13 @@ async function checkModel(page, iteration) {
     await shot("model-cleared");
     await page.click("#modelClose");
     await page.waitForSelector("#modelGuide");
-    assert.equal(calls.length, 6);
+    assert.equal(calls.length, 7);
   }
 }
 
-const root = fs.mkdtempSync(join(tmpdir(), "pet014-"));
-const name = "DesktopPet-0.1.4-windows-x64";
-const output = resolve("dist", "evidence");
+const root = fs.mkdtempSync(join(tmpdir(), "pet015-"));
+const name = "DesktopPet-0.1.5-windows-x64";
+const output = resolve("dist", "evidence015");
 fs.mkdirSync(output, { recursive: true });
 execFileSync("python", ["-m", "zipfile", "-e", resolve("dist/releases", name + ".zip"), root]);
 const folder = join(root, "DesktopPet", "Backups");

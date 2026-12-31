@@ -289,7 +289,7 @@ class DesktopApi:
             return None
         if action == "session":
             return model_settings.desktop_token
-        if action in ("save", "clear", "test"):
+        if action in ("save", "clear", "test", "discover"):
             if not self._window.evaluate_js(f"window.consumeModelClick?.('{action}') === true"):
                 return None
         return model_settings.control(action, draft)

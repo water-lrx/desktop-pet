@@ -23,6 +23,7 @@ def test_local_only(desktop):
     window.get_current_url.return_value = api._data_url
     window.evaluate_js.return_value = False
     assert api.model_control("test", {}) is None
+    assert api.model_control("discover", {}) is None
     session = {"x-pet-session": "test-session"}
     for headers in [{}, {**session, "origin": "https://example.org"},
                     {**session, "host": "example.org"}, {**session, "sec-fetch-site": "cross-site"}]:
@@ -55,7 +56,7 @@ def test_dpapi(desktop, monkeypatch):
     assert draft["key"].encode() not in settings.path().read_bytes()
     assert "key" not in settings.control("status", {})
     monkeypatch.setattr(llm, "complete", Mock(side_effect=AssertionError))
-    for action in ("test", "save"):
+    for action in ("discover", "test", "save"):
         for key in ("", draft["key"]):
             assert "重新输入" in settings.control(action, {**draft, "base": "https://other.org", "key": key})["error"]
     llm.complete.assert_not_called()
@@ -87,3 +88,50 @@ def test_redirect_and_echo(desktop, monkeypatch):
     reply.read.return_value = b'{"choices":[{"message":{"content":"fake-private-token"}}]}'
     result = engine.classify("example")
     assert result["engine"] == "rules" and "fake-private-token" not in str(result)
+
+
+@pytest.mark.parametrize("host,prefix", [
+    ("api.openai.com", "/v1"), ("api.deepseek.com", ""),
+    ("api.deepseek.com/v1/", "/v1"), ("example.org/gateway/v1", "/gateway/v1"),
+])
+def test_discover(desktop, monkeypatch, host, prefix):
+    conn = Mock()
+    monkeypatch.setattr(llm.http.client, "HTTPSConnection", Mock(return_value=conn))
+    reply = conn.getresponse.return_value
+    reply.status = 200
+    reply.read.side_effect = [
+        b'{"data":[{"id":"tts-1"},{"id":"deepseek-flash"},{"id":"echo-private-test"}]}',
+        b'{"choices":[{"message":{"content":"OK"}}]}']
+    result = settings.control("discover", dict(base="https://" + host, key="private-test"))
+    assert result["models"] == ["deepseek-flash"]
+    assert [c.args for c in conn.request.call_args_list] == [
+        ("GET", prefix + "/models"), ("POST", prefix + "/chat/completions")]
+    assert not settings.path().exists()
+
+
+@pytest.mark.parametrize("status,data,hint", [
+    (200, b'{"data":[]}', "没有可用"), (200, b'{"data":[{"id":"text-embedding-3"}]}', "没有可用"),
+    (200, b'{}', "格式错误"), (401, b'', "密钥无效"), (404, b'', "不支持"),
+    (302, b'', "302"), (429, b'', "额度不足"), (200, TimeoutError(), "超时")
+])
+def test_list_failure(desktop, monkeypatch, status, data, hint):
+    conn = Mock()
+    monkeypatch.setattr(llm.http.client, "HTTPSConnection", Mock(return_value=conn))
+    reply = conn.getresponse.return_value
+    reply.status = status
+    reply.read.side_effect = [data]
+    result = settings.control("discover", dict(base="https://example.org/v1", key="private-test"))
+    assert hint in result["error"]
+    assert conn.request.call_count == 1
+
+
+def test_keep_existing_and_fail_chat(desktop, monkeypatch):
+    cfg = settings.Config("https://example.org", "custom", "private-test")
+    monkeypatch.setattr(settings, "resolve", lambda: (cfg, "Windows", False))
+    rows = [{"id": "deepseek-flash"}, {"id": "custom"}]
+    mock = Mock(side_effect=[(rows, None), (None, "余额不足")])
+    monkeypatch.setattr(llm, "complete", mock)
+    result = settings.control("discover", dict(base=cfg.base, key=""))
+    assert result["selected"] == "custom"
+    assert "对话测试失败" in result["error"] and "余额不足" in result["error"]
+    assert mock.call_count == 2 and mock.call_args.args == (cfg, settings.PROBE)

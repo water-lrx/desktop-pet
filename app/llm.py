@@ -50,22 +50,36 @@ def model_name() -> str:
     return cfg.model if cfg else ""
 
 
-def complete(cfg, messages):
+TIMEOUT = 25
+UNSUPPORTED = "该地址不支持模型列表，请检查服务前缀"
+
+
+def complete(cfg, messages=None):
+    listing = messages is None
     url = urlsplit(cfg.base)
     client = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
     try:
-        conn = client(url.hostname, url.port, timeout=25)
+        conn = client(url.hostname, url.port, timeout=TIMEOUT)
         try:
-            data = json.dumps(dict(model=cfg.model, messages=messages, temperature=0)).encode()
-            conn.request("POST", url.path + "/chat/completions", body=data, headers={
+            prefix = url.path or ("/v1" if url.hostname == "api.openai.com" else "")
+            data = None if listing else json.dumps(dict(model=cfg.model, messages=messages)).encode()
+            conn.request("GET" if listing else "POST",
+                         prefix + ("/models" if listing else "/chat/completions"), body=data, headers={
                 "Content-Type": "application/json", "Authorization": "Bearer " + cfg.key})
             resp = conn.getresponse()
             if resp.status != 200:
+                if listing and resp.status in (404, 405, 501):
+                    return None, UNSUPPORTED
                 hint = {401: "密钥无效", 403: "没有访问权限", 402: "余额不足",
                         404: "请检查服务地址和模型名", 429: "请求过多或额度不足",
                         400: "请检查模型名和接口参数"}.get(resp.status, "请检查服务地址或稍后再试")
                 return None, f"接口返回 {resp.status}，{hint}"
-            content = json.loads(resp.read(1024 * 1024))["choices"][0]["message"]["content"]
+            payload = json.loads(resp.read(1024 * 1024))
+            if listing:
+                if not isinstance(payload["data"], list):
+                    raise ValueError
+                return payload["data"], None
+            content = payload["choices"][0]["message"]["content"]
             if not isinstance(content, str) or not content.strip() or cfg.key in content:
                 return None, "模型回复为空或异常"
             return content, None
@@ -76,6 +90,8 @@ def complete(cfg, messages):
     except (OSError, http.client.HTTPException):
         return None, "连接失败，请检查网络、证书和服务地址"
     except Exception:
+        if listing:
+            return None, "模型列表格式错误，请确认支持 OpenAI 模型列表接口"
         return None, "响应格式错误，请确认支持 OpenAI 聊天接口"
 
 

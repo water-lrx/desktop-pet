@@ -13,7 +13,13 @@ from app import envfile
 
 NAMES = ("PET_LLM_BASE_URL", "PET_LLM_MODEL", "PET_LLM_API_KEY")
 DEFAULT_BASE = "https://api.deepseek.com"
-DEFAULT_MODEL = "deepseek-flash"
+DEFAULT_MODEL = ""
+NON_CHAT = re.compile(
+    r"(?:^|[^a-z0-9])(?:embed(?:ding)?s?|rerank(?:er)?|moderation|whisper|tts|stt|"
+    r"transcribe|transcription|audio|realtime|images?|dall-e|sora|video|"
+    r"babbage|davinci|bge|speech|stable-diffusion|music)(?:$|[^a-z])", re.I)
+PREFERRED = ("deepseek-flash", "deepseek-v4-flash", "deepseek-chat",
+             "gpt-4o-mini", "gpt-4.1-mini", "gpt-4.1", "gpt-4o")
 desktop_token = None
 lock = threading.RLock()
 
@@ -66,7 +72,7 @@ def store(cfg):
             tmp.unlink(missing_ok=True)
 
 
-def validate(base, model, key):
+def validate(base, model, key, *, listing=False):
     base, model, key = base.strip().rstrip("/"), model.strip(), key.strip()
     try:
         url = urlsplit(base)
@@ -74,11 +80,11 @@ def validate(base, model, key):
         if (not re.fullmatch(r"https?://[A-Za-z0-9.:\[\]_-]+(?:/[\w./~-]*)?", base, re.ASCII)
                 or not url.hostname or url.port == 0 or len(base) > 512
                 or (url.scheme != "https" and not local)
-                or base.endswith("/chat/completions")):
+                or base.endswith(("/chat/completions", "/models"))):
             raise ValueError
     except ValueError:
-        raise Invalid("请填写 HTTPS 服务根地址，不含账号、参数或 /chat/completions。仅本机可用 HTTP。")
-    if not re.fullmatch(r"[A-Za-z0-9._:/+-]{1,160}", model):
+        raise Invalid("请填写 HTTPS 服务根地址，不含账号、参数、/models 或 /chat/completions。仅本机可用 HTTP。")
+    if not listing and not re.fullmatch(r"[A-Za-z0-9._:/+-]{1,160}", model):
         raise Invalid("请检查模型名，不能包含空格或特殊字符。")
     if not re.fullmatch(r"[!-~]{1,4096}", key):
         raise Invalid("请填写有效的 API 密钥，不能含空格。")
@@ -113,6 +119,49 @@ def current():
         return resolve()[0]
 
 
+def rank(model):
+    name = model.lower()
+    if name in PREFERRED:
+        return (PREFERRED.index(name), name)
+    costly = re.search(r"reason|think|preview|codex|(?:^|[-/])(pro|r1|o[134])\b", name)
+    common = re.search(r"chat|instruct|mini|flash|turbo", name)
+    return (12 if costly else 10 if common else 11, name)
+
+
+def discover(cfg, preferred, allow_v1):
+    from app import llm
+    rows, error = llm.complete(cfg)
+    url = urlsplit(cfg.base)
+    if error == llm.UNSUPPORTED and allow_v1 and not url.path and url.hostname != "api.openai.com":
+        cfg = validate(cfg.base + "/v1", "", cfg.key, listing=True)
+        rows, error = llm.complete(cfg)
+    if error:
+        return dict(error=f"获取模型列表失败，{error}。可手填模型名后单独测试。")
+    ids = set()
+    for row in rows:
+        name = row.get("id") if isinstance(row, dict) else None
+        if not isinstance(name, str) or name != name.strip() or NON_CHAT.search(name):
+            continue
+        try:
+            ids.add(validate(cfg.base, name, cfg.key).model)
+        except Invalid:
+            continue
+    if not ids:
+        return dict(error="列表获取成功，但没有可用的对话模型。可手填模型名后单独测试。")
+    models = sorted(ids, key=rank)
+    selected = next((item for item in preferred if item in ids), models[0])
+    _, error = llm.complete(Config(cfg.base, selected, cfg.key), PROBE)
+    result = dict(models=models, selected=selected, base=cfg.base)
+    if error:
+        result["error"] = f"已导入 {len(ids)} 个候选，{selected} 对话测试失败，{error}。可切换后单独测试。"
+    else:
+        result["message"] = f"已导入 {len(ids)} 个候选，{selected} 对话测试成功。点击「保存并启用」生效。"
+    return result
+
+
+PROBE = [{"role": "user", "content": "Reply OK"}]
+
+
 def control(action, draft):
     from app import llm
     try:
@@ -138,13 +187,21 @@ def control(action, draft):
                     if base != cfg.base:
                         raise Invalid("服务地址已更改，请为新地址重新输入密钥。")
                     key = cfg.key
-                cfg = validate(base, draft["model"], key)
+                if action == "discover":
+                    same = cfg and cfg.base == base
+                    preferred = [draft.get("model", ""), cfg.model if same else ""]
+                    allow_v1 = not same or key != cfg.key
+                    cfg = validate(base, "", key, listing=True)
+                else:
+                    cfg = validate(base, draft["model"], key)
             if action == "save":
                 store(cfg)
                 return dict(message="已保存，下次喂食立即生效。")
-            if action != "test":
+            if action not in ("test", "discover"):
                 raise Invalid("操作无效。")
-        _, error = llm.complete(cfg, [{"role": "user", "content": "Reply OK"}])
+        if action == "discover":
+            return discover(cfg, preferred, allow_v1)
+        _, error = llm.complete(cfg, PROBE)
         return dict(error=error) if error else dict(message="连接成功。测试不会保存修改。")
     except Invalid as exc:
         return dict(error=str(exc))

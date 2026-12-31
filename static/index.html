@@ -187,13 +187,17 @@
   <label>服务地址 <small>DeepSeek 或 OpenAI 兼容接口</small>
     <input id="modelBase" autocomplete="off" spellcheck="false">
   </label>
-  <label>模型名<input id="modelName" autocomplete="off" spellcheck="false"></label>
   <label>API 密钥<input id="modelKey" type="password" autocomplete="new-password" spellcheck="false"></label>
   <small id="modelHint"></small>
-  <p>测试只发送一句「Reply OK」。启用后，喂食内容、来源与补充回答会发送到上方服务，可能产生费用。请核对地址。</p>
+  <p>仅测试一个模型，发送「Reply OK」，可能收费。启用后，喂食内容、来源与补充回答会发给上方服务，请核对地址。</p>
+  <button class="btn primary" id="modelDiscover">测试连接并导入模型</button>
+  <label>模型名 <small>自动选择，也可手填</small>
+    <select id="modelList" hidden></select>
+    <input id="modelName" placeholder="导入后自动填写" autocomplete="off" spellcheck="false">
+  </label>
   <div class="dataRow">
     <button class="btn" id="modelClear">清除本机配置</button>
-    <button class="btn" id="modelTest">测试连接</button>
+    <button class="btn" id="modelTest">单独测试</button>
     <button class="btn primary" id="modelSave">保存并启用</button>
   </div>
   <div role="status" id="modelMessage"></div>

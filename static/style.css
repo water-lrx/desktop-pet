@@ -494,7 +494,10 @@ body {
 #modelDialog h2 { margin: 0; }
 #modelDialog label { display: block; font-weight: 600; margin-top: 12px; }
 #modelDialog small { color: var(--muted); font-weight: normal; }
-#modelDialog input {
+#modelDialog [hidden] { display: none; }
+#modelDiscover { width: 100%; }
+#modelMessage { overflow-wrap: anywhere; }
+#modelDialog select, #modelDialog input {
   display: block; width: 100%; border-radius: 9px; border: 1px solid var(--line);
   padding: 9px; margin: 6px 0; font: inherit; font-weight: normal; color: inherit;
 }
