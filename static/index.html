@@ -21,12 +21,13 @@
       <div class="pet-status" id="petStatus">空闲</div>
     </div>
 
+    <div class="feed-heading"><img class="pet-img" data-state="idle" src="/pet/idle.png" alt=""><strong>今天想记点什么？</strong></div>
     <form id="feedForm" class="feed">
-      <textarea id="feedText" rows="5" placeholder="把任何东西喂给我：文字、链接、文件、语音&#10;Enter 发送，Shift+Enter 换行"></textarea>
+      <textarea id="feedText" rows="4" aria-label="喂食内容" placeholder="写下任务，或粘贴一条链接…"></textarea>
       <div class="feed-bar">
         <label class="btn">
           选文件
-          <input type="file" id="fileInput" multiple hidden>
+          <input type="file" id="fileInput" multiple aria-label="选文件">
         </label>
         <button type="button" class="btn" id="voiceBtn" hidden>语音输入</button>
         <button type="submit" id="feedSubmit" class="btn primary">喂给它</button>
@@ -38,8 +39,10 @@
         </div>
         <ol id="fileList"></ol>
       </div>
-      <div class="feed-info" id="feedInfo" role="status">可多选文件或拖入追加，粘贴链接会自动识别。</div>
+      <div class="feed-info" id="feedInfo" role="status">Enter 发送 · Shift+Enter 换行 · 支持拖入</div>
     </form>
+    <button class="btn model-link" id="modelGuide" aria-haspopup="dialog" hidden>本地规则 · 模型设置</button>
+    <button class="btn model-link" id="modelOpen" aria-haspopup="dialog" hidden>模型已启用 · 模型设置</button>
 
     <section class="pomodoro" id="pomodoro" aria-label="番茄钟">
       <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
@@ -60,18 +63,21 @@
 
   <main class="right">
     <div class="view-switch" id="viewSwitch">
-      <button type="button" class="chip active" data-view="board">看板</button>
-      <button type="button" class="chip" data-view="calendar">日历</button>
-      <button type="button" class="btn primary" id="modelOpen" aria-haspopup="dialog" hidden>模型设置</button>
+      <div class="tabs">
+        <button type="button" class="chip active" data-view="board" aria-pressed="true">看板</button>
+        <button type="button" class="chip" aria-pressed="false" data-view="entries">全部条目</button>
+        <button type="button" class="chip" aria-pressed="false" data-view="calendar">日历</button>
+      </div>
+
       <button type="button" class="btn" id="skinOpen" aria-haspopup="dialog">换形象</button>
       <button type="button" class="btn" id="dataOpen" aria-haspopup="dialog">数据管理</button>
       <button type="button" class="btn" id="updateOpen" aria-haspopup="dialog">检查更新</button>
     </div>
 
-    <button class="btn" id="modelGuide" hidden>当前使用本地规则 · 点此配置大模型 →</button>
     <div id="boardView">
+      <section class="panel" id="agenda" aria-label="近期任务"></section>
       <section class="panel questions" id="questionsPanel" hidden>
-        <h2>待确认 <span class="count" id="questionsCount">0</span></h2>
+        <button class="question-link" id="showQuestions">待确认 <span class="count" id="questionsCount">0</span> ›</button>
         <div id="questionsList" class="cards"></div>
       </section>
 
@@ -79,16 +85,27 @@
         <h2>四象限看板</h2>
         <div class="board" id="board"></div>
       </section>
+    </div>
 
+    <div id="entriesView" hidden>
       <section class="panel">
-        <h2>全部条目</h2>
+        <div class="search-bar">
+          <label class="search-field"><input id="entrySearch" type="search" placeholder="搜索标题、原文、来源或回答" aria-label="搜索条目"></label>
+          <select id="filterQuad" aria-label="筛选象限">
+            <option value="">全部象限</option>
+            <option>Q1</option><option>Q2</option><option>Q3</option><option>Q4</option>
+          </select>
+          <button class="btn" id="clearSearch">清除</button>
+        </div>
         <div class="filters" id="filters">
           <button type="button" class="chip active" data-status="">全部</button>
           <button type="button" class="chip" data-status="needs_info">待确认</button>
+          <button type="button" class="chip" data-status="pending">未完成</button>
           <button type="button" class="chip" data-status="active">进行中</button>
           <button type="button" class="chip" data-status="done">已完成</button>
           <button type="button" class="chip" data-status="archived">已归档</button>
         </div>
+        <div id="matchCount" role="status"></div>
         <div id="entryList" class="cards"></div>
       </section>
     </div>
@@ -110,12 +127,12 @@
           <span class="holiday-mark rest">休</span>放假
           <span class="holiday-mark work">班</span>调休上班
           <span class="tag Q1">Q1</span><span class="tag Q2">Q2</span><span class="tag Q3">Q3</span><span class="tag Q4">Q4</span>
-          <span class="legend-note">左边色条是象限，前面的小字是类型；红框是过期未完成。</span>
+          <span class="legend-note">左边色条是象限，红框是过期未完成。</span>
         </div>
       </section>
 
       <section class="panel" id="calDayPanel" hidden>
-        <h2 id="calDayTitle">当天条目</h2>
+        <h2 id="calDayTitle" tabindex="-1">当天条目</h2>
         <div id="calDayList" class="cal-day-list"></div>
       </section>
     </div>
@@ -129,7 +146,8 @@
   <button type="button" class="btn danger" id="desktopExit">退出应用</button>
 </div>
 
-<div class="modal" id="detailModal" hidden>
+<div id="actionMessage" role="status"></div>
+<div class="modal" id="detailModal" role="dialog" aria-modal="true" aria-labelledby="detailTitle" hidden>
   <div class="modal-box">
     <div class="modal-head">
       <span id="detailTitle">条目详情</span>

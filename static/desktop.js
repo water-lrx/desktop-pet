@@ -28,6 +28,7 @@
     full.hidden = mode === "full";
     back.textContent = mode === "full" ? "返回桌宠" : "收起";
     window.scrollTo(0, 0);
+    if (mode === "quick") document.getElementById("feedText").focus({ preventScroll: true });
     const size = sizes[next];
     pending = pending.catch(console.error).then(() => window.pywebview?.api.resize(...size));
     return pending;
@@ -42,7 +43,8 @@
   };
   document.getElementById("desktopExit").onclick = () => window.pywebview?.api.exit();
   window.addEventListener("keydown", event => {
-    if (!document.getElementById("updateDialog").open && event.key === "Escape" && mode !== "pet" && !document.getElementById("skinShop").open) display("pet");
+    if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+    if (event.key === "Escape" && mode !== "pet" && !document.querySelector("dialog[open]")) display("pet");
   });
 
   window.addEventListener("pet-open", () => display("quick"));

@@ -29,6 +29,25 @@ let queue = [];
 let busy = false;
 const submitButton = $("feedSubmit");
 let filterStatus = "";
+let entries = [];
+let refreshVersion = 0;
+let retryBody = null;
+let messageTimer;
+
+function notifyAction(message, warn = false, id = null) {
+  const box = $("actionMessage");
+  box.textContent = message;
+  if (id && detailId === null) {
+    const link = el("button", "", "查看");
+    link.dataset.entry = id;
+    box.append(link);
+  }
+  box.classList.toggle("warn", warn);
+  clearTimeout(messageTimer);
+  messageTimer = setTimeout(() => {
+    if (!box.contains(document.activeElement)) box.textContent = "";
+  }, warn || id ? 6000 : 3200);
+}
 let calMonth = null;
 let calData = null;
 let selectedDay = null;
@@ -54,7 +73,7 @@ function fmtSize(bytes) {
 
 function fmtDue(value) {
   if (!value) return "";
-  return value.replace("T", " ").slice(0, 16);
+  return dueDate({ due_at: value }) || value;
 }
 
 function isPending(item) {
@@ -91,7 +110,7 @@ function updateQueue() {
   $("clearSaved").disabled = fileInput.disabled = busy;
   $("queueCount").textContent = "待喂 " + waiting + " · 已保存 " + count("saved") + " · 失败 " + count("failed");
   submitButton.disabled = busy || !!count("reading") || (!!queue.length && !waiting);
-  submitButton.textContent = busy ? "喂食中…" : waiting ? "喂文件 (" + waiting + ")" : "喂给它";
+  submitButton.textContent = busy ? "喂食中…" : waiting ? "喂文件 (" + waiting + ")" : retryBody?.text === feedText.value.trim() ? "重试" : "喂给它";
   for (const row of queue) {
     row.remove.disabled = row.retry.disabled = busy;
     row.editor.readOnly = busy || !!row.body;
@@ -223,18 +242,29 @@ async function submitFeed(event) {
   }
   const text = feedText.value.trim();
   if (!text) return setInfo("先写点什么，或者选个文件。", true);
-  const body = URL_RE.test(text) ? { text, source_type: "link", source_ref: text } : { text, source_type: "text" };
+  const link = URL_RE.test(text);
+  const body = retryBody?.text === text ? retryBody : {
+    request_id: crypto.randomUUID(), text, source_type: link ? "link" : "text",
+    ...(link ? { source_ref: text } : {}),
+  };
+  retryBody = body;
+  setInfo("正在整理，等我一下…");
+  if (document.activeElement === submitButton) feedText.focus();
   busy = true;
   updateQueue();
   try {
     const item = await request("POST", "/api/entries", body);
+    retryBody = null;
     if (feedText.value.trim() === text) feedText.value = "";
     if (item.engine === "rules" && item.reason?.includes("已回退规则引擎")) {
       setInfo("模型调用失败，已用本地规则保存。可在模型设置中测试连接。", true);
-    } else setInfo(item.status === "needs_info" ? "我有件事没搞懂，右侧等你回答。" : "吃到了：" + (item.quadrant || "") + " " + (item.title || ""));
+    } else {
+      setInfo(item.status === "needs_info" ? "已保存，到看板「待确认」补充信息。" :
+        "已保存 · " + (item.quadrant || "") + " " + (LABELS[item.quadrant] || item.title || ""));
+    }
     await refreshAfterFeed();
   } catch (err) {
-    setInfo("喂不进去：" + err.message, true);
+    setInfo("发送失败，可重试 · " + err.message, true);
   } finally {
     busy = false;
     updateQueue();
@@ -253,6 +283,7 @@ function line(label, value) {
 function renderActions(item) {
   const box = el("div", "card-actions");
   const select = el("select");
+  select.setAttribute("aria-label", "调整象限");
   select.dataset.act = "quadrant";
   select.dataset.id = item.id;
   const blank = el("option", null, item.quadrant ? "改象限…" : "手动定象限…");
@@ -283,29 +314,40 @@ function renderActions(item) {
   return box;
 }
 
-function renderCard(item) {
+function renderCard(item, questionOnly = false) {
   const card = el("article", "card");
-  const tags = el("div", "tags");
-  if (item.quadrant) tags.appendChild(el("span", "tag " + item.quadrant, item.quadrant + " " + LABELS[item.quadrant]));
-  if (item.kind) tags.appendChild(el("span", "tag", item.kind));
-  tags.appendChild(el("span", "tag status-" + item.status, STATUS_TEXT[item.status] || item.status));
-  tags.appendChild(el("span", item.manual_override ? "tag manual" : "tag", item.manual_override ? "人工调整" : item.engine === "llm" ? "LLM 判定" : "规则判定"));
-  card.appendChild(tags);
+  if (questionOnly) card.appendChild(titleButton(item));
+  else {
+    const tags = el("div", "tags");
+    if (item.quadrant) tags.appendChild(el("span", "tag " + item.quadrant, item.quadrant + " " + LABELS[item.quadrant]));
+    if (item.kind) tags.appendChild(el("span", "tag", item.kind));
+    tags.appendChild(el("span", "tag status-" + item.status, STATUS_TEXT[item.status] || item.status));
+    tags.appendChild(el("span", item.manual_override ? "tag manual" : "tag", item.manual_override ? "人工调整" : item.engine === "llm" ? "LLM 判定" : "规则判定"));
+    card.appendChild(tags);
 
-  card.appendChild(el("h3", "card-title", item.title));
-  if (item.reason) card.appendChild(line("理由", item.reason));
-  if (item.next_action) card.appendChild(line("下一步", item.next_action));
-  if (item.due_at) card.appendChild(line("时间点", fmtDue(item.due_at)));
-  if (item.source_ref) card.appendChild(line("来源", item.source_ref + (item.attachment ? " · " + item.attachment : "")));
-  if (item.answer) card.appendChild(line("你的回答", item.answer));
-
+    card.appendChild(el("h3", "card-title", item.title));
+    if (item.raw_text && item.raw_text !== item.title) card.appendChild(line("原文", item.raw_text));
+    if (item.reason) card.appendChild(line("理由", item.reason));
+    if (item.next_action) card.appendChild(line("下一步", item.next_action));
+    if (item.due_at) card.appendChild(line("时间点", fmtDue(item.due_at)));
+    if (item.source_ref) card.appendChild(line("来源", item.source_ref + (item.attachment ? " · " + item.attachment : "")));
+    if (item.answer) card.appendChild(line("你的回答", item.answer));
+  }
   if (item.status === "needs_info" && item.question) {
     card.appendChild(el("div", "card-question", "我想问：" + item.question));
     const row = el("div", "answer-row");
     const input = el("input");
     input.type = "text";
-    input.placeholder = "回答我一句，我就重新判断";
+    input.setAttribute("aria-label", item.question);
+    input.placeholder = "补充时间或重要性";
     input.dataset.answerFor = item.id;
+    input.value = answerDrafts.get(item.id) || "";
+    input.oninput = () => {
+      answerDrafts.set(item.id, input.value);
+      for (const other of document.querySelectorAll('input[data-answer-for="' + item.id + '"]')) {
+        if (other !== input) other.value = input.value;
+      }
+    };
     const send = el("button", "btn primary", "回答");
     send.type = "button";
     send.dataset.act = "answer";
@@ -315,17 +357,183 @@ function renderCard(item) {
     card.appendChild(row);
   }
 
-  card.appendChild(renderActions(item));
+  if (!questionOnly) card.appendChild(renderActions(item));
   return card;
 }
 
-function fill(container, items, emptyText) {
-  container.textContent = "";
-  if (!items.length) {
-    container.appendChild(el("div", "empty", emptyText));
-    return;
+function titleButton(item) {
+  const title = el("button", "task-title", item.title || "（未命名）");
+  title.dataset.entry = item.id;
+  title.title = title.textContent;
+  return title;
+}
+
+function actionButton(item, act, text) {
+  const button = el("button", "row-action", text);
+  button.dataset.act = act;
+  button.dataset.id = item.id;
+  button.setAttribute("aria-label", text + " " + item.title);
+  return button;
+}
+
+function dueDate(item) {
+  if (!item.due_at) return "";
+  const date = new Date(item.due_at.length === 10 ? item.due_at + "T00:00" : item.due_at);
+  if (isNaN(date)) return "";
+  const pad = n => String(n).padStart(2, "0");
+  return date.getFullYear() + "-" + pad(date.getMonth() + 1) + "-" + pad(date.getDate()) +
+    (item.due_at.length > 10 ? " " + pad(date.getHours()) + ":" + pad(date.getMinutes()) : "");
+}
+
+function dueLabel(item, withTime) {
+  const due = dueDate(item);
+  const day = due.slice(0, 10);
+  const today = calData.today;
+  const late = day < today && isPending(item);
+  const label = day === today ? "今天" : day === calData.overview.tomorrow.date ? "明天" :
+    day.slice(day.slice(0, 4) === today.slice(0, 4) ? 5 : 0).replaceAll("-", "/");
+  const time = el("time", late ? "late" : "", label + (withTime ? due.slice(10) : ""));
+  time.title = (late ? "已逾期 · " : "") + due;
+  return time;
+}
+
+function matchSnippet(item, query) {
+  if (!query || item.title?.toLowerCase().includes(query)) return null;
+  for (const [key, label] of [["source_ref", "来源"], ["answer", "回答"], ["question", "问题"], ["next_action", "下一步"], ["raw_text", "原文"]]) {
+    const text = item[key];
+    if (!text) continue;
+    const at = text.toLowerCase().indexOf(query);
+    if (at < 0) continue;
+    const start = Math.max(0, at - 12);
+    const end = at + query.length + 24;
+    return el("div", "snippet", label + " · " + (start ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : ""));
   }
-  items.forEach((item) => container.appendChild(renderCard(item)));
+  return null;
+}
+
+function taskRow(item, mode, snippet) {
+  const row = el("article", "task-row " + mode);
+  if (mode !== "agenda-row") row.classList.add("card");
+  const title = titleButton(item);
+  if (mode === "result") {
+    const info = el("div", "result-info");
+    const tags = el("div", "tags");
+    if (item.quadrant) tags.append(el("span", "tag " + item.quadrant, item.quadrant));
+    tags.append(el("span", "tag status-" + item.status, STATUS_TEXT[item.status]),
+      el("span", "", item.manual_override ? "人工调整" : item.engine === "llm" ? "LLM 判定" : "规则判定"));
+    if (dueDate(item)) tags.append(dueLabel(item, true));
+    info.append(title);
+    if (snippet) info.append(snippet);
+    info.append(tags);
+    row.append(info);
+  } else {
+    if (mode === "agenda-row") {
+      row.append(dueDate(item) ? dueLabel(item, true) : el("span", "tag Q1", "Q1"));
+    }
+    row.append(title);
+    if (mode === "board-row" && dueDate(item)) row.append(dueLabel(item, false));
+  }
+  if (!isPending(item)) row.append(actionButton(item, "active", "放回进行中"));
+  else if (item.status === "needs_info") {
+    const answer = el("button", "row-action", "回答");
+    answer.dataset.entry = item.id;
+    row.append(answer);
+  } else {
+    const done = actionButton(item, "done", "完成");
+    if (mode !== "result") {
+      done.textContent = "";
+      done.title = "标记完成";
+      done.classList.add("check");
+      row.prepend(done);
+    } else row.append(done, actionButton(item, "archived", "归档"));
+  }
+  return row;
+}
+
+function renderEntries() {
+  const query = $("entrySearch").value.trim().toLowerCase();
+  const q = $("filterQuad").value;
+  const result = [];
+  for (const item of entries) {
+    if (q && item.quadrant !== q) continue;
+    if (filterStatus === "pending" ? !isPending(item) : filterStatus && item.status !== filterStatus) continue;
+    const snippet = matchSnippet(item, query);
+    if (query && !snippet && !item.title?.toLowerCase().includes(query)) continue;
+    result.push(taskRow(item, "result", snippet));
+  }
+  const filtered = !!(filterStatus || query || q);
+  $("clearSearch").disabled = !filtered && !$("entrySearch").value;
+  $("matchCount").textContent = filtered ? "匹配 " + result.length + " / " + entries.length + " 条" : "共 " + entries.length + " 条";
+  for (const chip of $("filters").children) {
+    const active = chip.dataset.status === filterStatus;
+    chip.classList.toggle("active", active);
+    chip.setAttribute("aria-pressed", active);
+  }
+  $("entryList").replaceChildren(...result);
+  if (!result.length) $("entryList").append(el("div", "empty", filtered ? "没有匹配的条目，试试其他关键词或清除筛选。" : "还没有条目，喂我一点东西试试。"));
+}
+
+let showAllDates = false;
+
+function renderAgenda() {
+  const agenda = $("agenda");
+  const pending = entries.filter(isPending);
+  const dated = pending.filter(dueDate).sort(byDeadline);
+  const today = dated.filter(item => dueDate(item).startsWith(calData.today));
+  const late = dated.filter(item => dueDate(item) < calData.today);
+  const next = dated.filter(item => dueDate(item).slice(0, 10) > calData.today);
+  const urgent = pending.filter(item => item.quadrant === "Q1" && !dueDate(item));
+  // Reserve a row for the next deadline even when today is busy.
+  const summary = [...today.slice(0, 3), ...next.slice(0, 1)];
+  if (!today.length) summary.unshift(...late.slice(-1));
+  if (summary.length < 4) summary.push(...urgent.slice(0, 4 - summary.length));
+  const all = [...late, ...today, ...next, ...urgent];
+  const canExpand = all.length > summary.length;
+  if (!canExpand) showAllDates = false;
+  const head = el("h2", "", "近期安排");
+  const date = new Date(calData.today + "T00:00");
+  head.append(el("span", "summary", "今天 " + today.length + " 项"));
+  head.title = date.toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "short" });
+  if (canExpand) {
+    const toggle = el("button", "row-action", showAllDates ? "收起" : "查看更多 ›");
+    toggle.id = "moreDates";
+    toggle.setAttribute("aria-expanded", showAllDates);
+    toggle.onclick = () => {
+      showAllDates = !showAllDates;
+      renderAgenda();
+      $("moreDates").focus({ preventScroll: true });
+    };
+    head.append(toggle);
+  }
+  if (late.length) {
+    const overdue = el("button", "row-action late", "逾期 " + late.length + " 项 ›");
+    overdue.onclick = () => {
+      showAllDates = true;
+      renderAgenda();
+      agenda.querySelector(".task-title").focus();
+    };
+    head.append(overdue);
+  }
+  agenda.replaceChildren(head);
+  const tasks = showAllDates ? all : summary;
+  tasks.forEach(item => agenda.append(taskRow(item, "agenda-row")));
+  if (!tasks.length) {
+    if (entries.length) agenda.append(el("div", "empty", "暂无截止安排，可以从看板选一件事开始。"));
+    else {
+      const example = el("button", "row-action", "试试「明天下午三点提交重要报告」");
+      example.onclick = () => {
+        if (feedText.value) feedText.value += "\n";
+        feedText.value += "明天下午三点提交重要报告";
+        feedText.dispatchEvent(new Event("input"));
+        feedText.focus();
+      };
+      agenda.append(el("span", "empty", "今天还没有安排。"), example);
+    }
+  }
+}
+
+function byDeadline(a, b) {
+  return (dueDate(a) || "9999").localeCompare(dueDate(b) || "9999");
 }
 
 let petQuestions = 0;
@@ -475,7 +683,7 @@ function calendarItems() {
 }
 
 function findItem(id) {
-  return calendarItems().find((item) => item.id === id) || null;
+  return entries.find(item => item.id === id) || calendarItems().find((item) => item.id === id) || null;
 }
 
 function holidayLabel(holiday) {
@@ -492,11 +700,13 @@ function renderOverview(data) {
   ].forEach((pair) => {
     const label = pair[0];
     const section = pair[1];
-    const row = el("div", "ov-row");
-    row.appendChild(el("b", null, label + "："));
+    const row = el("details", "ov-row");
+    const summary = el("summary");
+    summary.appendChild(el("b", null, label + "："));
     const holiday = holidays.get(section.date);
     const text = holiday ? holidayLabel(holiday) + " · " + (section.count ? section.text : "无个人安排") : section.text;
-    row.appendChild(el("span", section.count || holiday ? "ov-text" : "ov-text none", text));
+    summary.append(el("span", "", (holiday ? holidayLabel(holiday) + " · " : "") + section.count + " 项"));
+    row.append(summary, el("div", "ov-text", text));
     box.appendChild(row);
   });
 }
@@ -505,6 +715,7 @@ function renderChip(item, overdue) {
   const chip = el("button", "cal-chip " + (item.quadrant || "none"));
   chip.type = "button";
   chip.dataset.entry = item.id;
+  chip.title = (item.kind || "未定") + " · " + item.title;
   if (!isPending(item)) chip.classList.add("settled");
   if (overdue) chip.classList.add("overdue");
   chip.appendChild(el("span", "chip-kind", item.kind || "未定"));
@@ -536,7 +747,8 @@ function renderCalendar(data) {
     if (key === selectedDay) cell.classList.add("selected");
     const overdue = key < data.today && items.some(isPending);
     if (overdue) cell.classList.add("overdue");
-    const num = el("div", "cal-num", String(day));
+    const num = el("button", "cal-num", String(day));
+    num.setAttribute("aria-label", key + "，" + items.length + " 项");
     cell.appendChild(num);
     const holiday = holidays.get(key);
     if (holiday) {
@@ -549,7 +761,8 @@ function renderCalendar(data) {
       cell.classList.add("weekend");
     }
     const chips = el("div", "cal-chips");
-    items.forEach((item) => chips.appendChild(renderChip(item, overdue && isPending(item))));
+    items.slice(0, 2).forEach(item => chips.appendChild(renderChip(item, overdue && isPending(item))));
+    if (items.length > 2) chips.append(el("button", "more-day", "+" + (items.length - 2)));
     cell.appendChild(chips);
     grid.appendChild(cell);
   }
@@ -602,19 +815,29 @@ function renderDayPanel() {
   });
 }
 
+let detailTrigger;
+const answerDrafts = new Map();
+
 function openDetail(id) {
   const item = findItem(id);
   if (!item) return;
+  if (detailId === null) detailTrigger = document.activeElement;
   detailId = id;
+  $("actionMessage").replaceChildren();
+  document.querySelector(".app").inert = true;
   const body = $("detailBody");
   body.textContent = "";
   body.appendChild(renderCard(item));
   $("detailModal").hidden = false;
+  (body.querySelector("input") || $("detailClose")).focus();
 }
 
 function closeDetail() {
   detailId = null;
   $("detailModal").hidden = true;
+  document.querySelector(".app").inert = false;
+  if (detailTrigger?.isConnected) detailTrigger.focus({ preventScroll: true });
+  else document.querySelector("#viewSwitch .active").focus({ preventScroll: true });
 }
 
 function shiftMonth(delta) {
@@ -630,13 +853,17 @@ function shiftMonth(delta) {
 /* ---------- 刷新 ---------- */
 
 async function refresh() {
-  const query = filterStatus ? "?status=" + encodeURIComponent(filterStatus) : "";
+  const version = ++refreshVersion;
   const calQuery = calMonth ? "?month=" + encodeURIComponent(calMonth) : "";
   const [board, list, cal] = await Promise.all([
     request("GET", "/api/board"),
-    request("GET", "/api/entries" + query),
+    request("GET", "/api/entries"),
     request("GET", "/api/calendar" + calQuery),
   ]);
+  if (version !== refreshVersion) return;
+  entries = list.items;
+  renderCalendar(cal);
+  renderAgenda();
   updatePet(board);
 
   const boardEl = $("board");
@@ -646,21 +873,31 @@ async function refresh() {
     box.dataset.q = q;
     const head = el("div", "quad-head");
     head.appendChild(el("span", "quad-name", q + " " + LABELS[q]));
-    head.appendChild(el("span", "quad-action", ACTIONS[q]));
-    head.appendChild(el("span", "quad-count", board.counts[q] + " 条"));
+    head.title = ACTIONS[q];
+    const count = el("button", "quad-count", board.counts[q] ? board.counts[q] + " 条 ›" : "0 条");
+    count.disabled = !board.counts[q];
+    count.setAttribute("aria-label", "查看 " + q + " 全部 " + board.counts[q] + " 条待办");
+    count.onclick = () => showResults("pending", q);
+    head.append(count);
     box.appendChild(head);
     const cards = el("div", "cards");
-    fill(cards, board.quadrants[q], "这里空着。");
+    const items = board.quadrants[q].sort(byDeadline);
+    items.slice(0, 3).forEach(item => cards.append(taskRow(item, "board-row")));
+    if (!items.length) cards.append(el("div", "empty", ACTIONS[q]));
     box.appendChild(cards);
     boardEl.appendChild(box);
   });
 
   $("questionsPanel").hidden = board.questions.length === 0;
   $("questionsCount").textContent = board.questions.length;
-  fill($("questionsList"), board.questions, "");
-  fill($("entryList"), list.items, "还没有条目，喂我一点东西试试。");
-
-  renderCalendar(cal);
+  const questions = $("questionsList");
+  for (const id of answerDrafts.keys()) {
+    if (!board.questions.some(item => item.id === id)) answerDrafts.delete(id);
+  }
+  const first = board.questions[0];
+  questions.replaceChildren();
+  if (first) questions.append(renderCard(first, true));
+  renderEntries();
   if (detailId !== null) {
     if (findItem(detailId)) openDetail(detailId);
     else closeDetail();
@@ -683,6 +920,8 @@ document.addEventListener("click", async (event) => {
   if (cell) {
     selectedDay = cell.dataset.date;
     renderCalendar(calData);
+    $("calDayPanel").scrollIntoView({ block: "nearest" });
+    $("calDayTitle").focus({ preventScroll: true });
     return;
   }
 
@@ -692,44 +931,72 @@ document.addEventListener("click", async (event) => {
   }
 
   const act = target.dataset.act;
-  if (!act) return;
-  const id = target.dataset.id;
-
-  try {
-    if (act === "answer") {
-      const card = target.closest(".card");
-      const input = card ? card.querySelector("input[data-answer-for]") : null;
-      const answer = input ? input.value.trim() : "";
-      if (!answer) return;
-      await request("PATCH", "/api/entries/" + id, { answer: answer });
-    } else if (act === "done" || act === "archived" || act === "active") {
-      await request("PATCH", "/api/entries/" + id, { status: act });
-    } else if (act === "delete") {
-      await request("DELETE", "/api/entries/" + id);
-    } else {
-      return;
+  if (act === "answer") {
+    const input = target.closest(".card").querySelector("input[data-answer-for]");
+    if (!input.value.trim()) {
+      input.focus();
+      return notifyAction("请先补充一句，再提交回答。", true);
     }
-    await refresh();
-  } catch (err) {
-    setInfo("操作失败：" + err.message, true);
+    await changeEntry(target, { answer: input.value.trim() });
+  } else if (["done", "archived", "active"].includes(act)) {
+    await changeEntry(target, { status: act });
+  } else if (act === "delete") {
+    await changeEntry(target, null);
   }
 });
 
-document.addEventListener("change", async (event) => {
-  const target = event.target;
-  if (!(target instanceof HTMLSelectElement)) return;
-  if (target.dataset.act !== "quadrant" || !target.value) return;
+const saving = new Set();
+
+async function changeEntry(target, changes) {
+  const id = Number(target.dataset.id);
+  if (saving.has(id)) return;
+  saving.add(id);
+  const item = findItem(id);
+  const input = target.closest(".card")?.querySelector("input[data-answer-for]");
+  if (input) input.readOnly = true;
+  target.disabled = true;
   try {
-    await request("PATCH", "/api/entries/" + target.dataset.id, { quadrant: target.value });
-    await refresh();
+    const updated = await request(changes ? "PATCH" : "DELETE", "/api/entries/" + id, changes);
+    if (changes?.answer) answerDrafts.delete(id);
+    if (detailId === id && !changes?.quadrant) closeDetail();
+    const label = !changes ? "已删除" : changes.quadrant ? "已移至 " + changes.quadrant :
+      changes.answer ? (updated.status === "needs_info" ? "已回答，仍需补充" : "已确认 · " + updated.quadrant) :
+      changes.status === "active" ? "已放回进行中" : STATUS_TEXT[updated.status];
+    try {
+      await refresh();
+      notifyAction(label + " · " + (item?.title || "条目").slice(0, 28), false, changes && id);
+      if (document.activeElement === document.body) {
+        const next = [...document.querySelectorAll('.right [data-entry="' + id + '"]')].find(node => node.getClientRects().length);
+        (next || document.querySelector("#viewSwitch .active")).focus({ preventScroll: true });
+      }
+    } catch {
+      notifyAction("已保存，页面刷新失败，请重新加载。", true);
+    }
   } catch (err) {
-    setInfo("改象限失败：" + err.message, true);
+    if (changes?.quadrant) target.value = item?.quadrant || "";
+    notifyAction("操作失败：" + err.message, true);
+  } finally {
+    if (input) input.readOnly = false;
+    target.disabled = false;
+    saving.delete(id);
   }
+}
+
+document.addEventListener("change", event => {
+  const target = event.target;
+  if (target.dataset.act === "quadrant" && target.value) changeEntry(target, { quadrant: target.value });
 });
 
 document.addEventListener("keydown", (event) => {
+  if (event.isComposing || event.keyCode === 229) return;
   if (event.key === "Escape" && detailId !== null) {
+    event.preventDefault();
     closeDetail();
+    return;
+  }
+  if (event.key === "Escape" && event.target === $("entrySearch") && !$("clearSearch").disabled) {
+    event.preventDefault();
+    showResults("", "");
     return;
   }
   if (!(event.target instanceof HTMLInputElement)) return;
@@ -744,7 +1011,7 @@ document.addEventListener("keydown", (event) => {
 feedForm.addEventListener("submit", submitFeed);
 
 feedText.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+  if (event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== 229) {
     event.preventDefault();
     feedForm.requestSubmit();
   }
@@ -752,7 +1019,9 @@ feedText.addEventListener("keydown", (event) => {
 
 feedText.addEventListener("input", () => {
   if (queue.length || busy) return;
-  if (URL_RE.test(feedText.value.trim())) setInfo("看着是个链接，喂进去会按链接处理。");
+  updateQueue();
+  if (URL_RE.test(feedText.value.trim())) setInfo("已识别为链接，发送后会保留来源。");
+  else setInfo("Enter 发送 · Shift+Enter 换行 · 支持拖入");
 });
 
 fileInput.addEventListener("change", () => {
@@ -773,24 +1042,48 @@ fileInput.addEventListener("change", () => {
   });
 });
 feedForm.addEventListener("drop", (event) => {
-  const files = event.dataTransfer ? event.dataTransfer.files : null;
-  if (files) addFiles(files);
+  const transfer = event.dataTransfer;
+  if (!transfer) return;
+  if (transfer.files.length) return addFiles(transfer.files);
+  const text = transfer.getData("text/plain") || transfer.getData("text/uri-list");
+  if (!text) return;
+  feedText.focus();
+  feedText.setRangeText(text, feedText.selectionStart, feedText.selectionEnd, "end");
+  feedText.dispatchEvent(new Event("input"));
 });
 
 $("filters").addEventListener("click", (event) => {
   const target = event.target;
   if (!(target instanceof HTMLElement) || target.dataset.status === undefined) return;
   filterStatus = target.dataset.status;
-  document.querySelectorAll("#filters .chip").forEach((chip) => chip.classList.toggle("active", chip === target));
-  refresh();
+  renderEntries();
 });
 
-$("viewSwitch").addEventListener("click", (event) => {
-  const target = event.target;
-  if (!(target instanceof HTMLElement) || target.dataset.view === undefined) return;
-  document.querySelectorAll("#viewSwitch .chip").forEach((chip) => chip.classList.toggle("active", chip === target));
-  $("boardView").hidden = target.dataset.view !== "board";
-  $("calendarView").hidden = target.dataset.view !== "calendar";
+function switchView(view) {
+  for (const chip of document.querySelectorAll("#viewSwitch .chip")) {
+    const active = chip.dataset.view === view;
+    chip.classList.toggle("active", active);
+    chip.setAttribute("aria-pressed", active);
+    $(chip.dataset.view + "View").hidden = !active;
+  }
+  if (view === "entries") $("entrySearch").focus({ preventScroll: true });
+  if ($("viewSwitch").getBoundingClientRect().top < 0) $("viewSwitch").scrollIntoView({ block: "start" });
+}
+
+function showResults(status, q) {
+  filterStatus = status;
+  $("filterQuad").value = q;
+  $("entrySearch").value = "";
+  renderEntries();
+  switchView("entries");
+}
+
+$("showQuestions").onclick = () => showResults("needs_info", "");
+$("entrySearch").oninput = renderEntries;
+$("filterQuad").onchange = renderEntries;
+$("clearSearch").onclick = () => showResults("", "");
+$("viewSwitch").addEventListener("click", event => {
+  if (event.target.dataset.view) switchView(event.target.dataset.view);
 });
 
 $("calPrev").addEventListener("click", () => shiftMonth(-1));

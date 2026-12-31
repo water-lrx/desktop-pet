@@ -1,20 +1,28 @@
 .desktop-mode { margin: 0; background: var(--bg); }
-.desktop-mode .left { position: static; }
-.desktop-mode .app { padding: 56px 12px 12px; }
+.desktop-mode .left { top: 62px; }
+.desktop-mode :focus { scroll-margin-top: 56px; }
+.desktop-mode .modal { padding-top: 60px; }
+.desktop-mode .app { padding: 62px 12px 12px; }
 .desktop-mode .pet-wrap, .desktop-mode:not([data-desktop="full"]) .right { display: none; }
 .desktop-mode[data-desktop="quick"] .app { display: block; }
-.desktop-mode[data-desktop="quick"] textarea { height: 104px; }
+.desktop-mode[data-desktop="quick"] textarea { height: 88px; }
+[data-desktop="quick"] .feed-heading .pet-img { height: 68px; width: 58px; }
+[data-desktop="quick"] .feed-heading { margin-top: -8px; font-size: 17px; }
+[data-desktop="quick"] .pomodoro { margin-top: 10px; }
+[data-desktop="quick"] .app { padding: 54px 10px 8px; }
 .desktop-controls {
   position: fixed; inset: 0 0 auto; z-index: 50; display: flex; flex-wrap: wrap;
-  gap: 6px; padding: 8px; background: var(--panel); border-bottom: 1px solid var(--line);
+  gap: 4px; padding: 6px 10px; background: var(--bg);
 }
-.desktop-controls .btn { padding: 5px 9px; font-size: 13px; }
-#desktopExpand { background: var(--accent); color: white; }
-#desktopExit { margin-left: auto; color: #ad2d24; border-color: #e6b1ab; }
+.desktop-controls .btn { padding: 6px 8px; font-size: 14px; border: none; background: none; color: #56504a; }
+#desktopExpand { color: #a0400c; }
+.desktop-controls .btn:hover { background: #eae6e0; }
+#desktopExit { margin-left: auto; }
+#desktopExit:hover { color: #ac2e27; background: #ffe8e4; }
 #desktopTitle { display: none; }
 [data-desktop="full"] #desktopTitle {
   display: flex; flex: 1; align-items: center; justify-content: center;
-  margin-block: -8px; color: var(--muted); font-size: 13px; font-weight: 600;
+  margin-block: -6px; color: var(--muted); font-size: 13px; font-weight: 600;
   cursor: grab; user-select: none; white-space: nowrap;
 }
 [data-desktop="full"] #desktopTitle:active { cursor: grabbing; }
@@ -27,3 +35,9 @@ body[data-desktop="pet"] { background: transparent; overflow: hidden; user-selec
 [data-desktop="pet"] .pet-wrap { display: block; cursor: grab; touch-action: none; }
 [data-desktop="pet"] .pet-figure { height: 100vh; margin: 0; }
 [data-desktop="pet"] .pet-img { animation: none !important; pointer-events: none; }
+
+@media (max-width: 410px) {
+  .desktop-controls { padding-inline: 5px; gap: 0; }
+  .desktop-controls .btn { padding-inline: 6px; }
+  #desktopTitle { min-width: 0; overflow: hidden; }
+}

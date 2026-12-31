@@ -103,6 +103,7 @@ async function checkModel(page, iteration) {
     await page.click("#modelClose");
     await page.fill("#feedText", "模拟任务");
     await page.press("#feedText", "Enter");
+    await page.click('[data-view="entries"]');
     await page.locator("#entryList").getByText("LLM 判定").first().waitFor();
     assert.equal(calls.length, 2);
     assert.ok(calls[1][1].content.includes("模拟任务"));

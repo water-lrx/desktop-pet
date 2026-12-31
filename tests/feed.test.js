@@ -82,9 +82,10 @@ test("多选、追加、移除、追问和单项重试", { timeout: 35000 }, asy
   assert.deepEqual(sent.slice(6), [sent[2], sent[4]]);
   assert.equal(new Set(sent.map(x => x.request_id)).size, 6);
   await page.reload();
+  await page.click('[data-view="entries"]');
   await page.waitForSelector("#entryList .card");
   assert.equal(await page.locator("#entryList .card").count(), 6);
-  assert.equal(await page.locator("#questionsList .card, #board .card").count(), 6);
+  assert.equal(await page.evaluate(() => Number(questionsCount.textContent) + [...document.querySelectorAll(".quad-count")].reduce((n, el) => n + parseInt(el.textContent), 0)), 6);
   assert.deepEqual((await entries()).map(x => [x.source_ref, x.raw_text, x.source_type]), [
     ["同名.txt", "甲已编辑", "file"], ["同名.txt", "乙", "file"], ["声音.wav", "", "voice"],
     ["响应丢失.txt", "丁", "file"], ["附件.bin", "", "file"], ["失败.txt", "丙", "file"],
