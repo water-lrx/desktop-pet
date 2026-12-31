@@ -47,7 +47,7 @@
         </div>
         <ol id="fileList"></ol>
       </div>
-      <div class="feed-info" id="feedInfo" role="status">Enter 发送 · Shift+Enter 换行 · 支持拖入</div>
+      <div class="feed-info shortcut" id="feedInfo" role="status">Enter 发送 · Shift+Enter 换行 · 支持拖入</div>
     </form>
     <button class="btn model-link" id="modelGuide" aria-haspopup="dialog" hidden>本地规则 · 模型设置</button>
     <button class="btn model-link" id="modelOpen" aria-haspopup="dialog" hidden>模型已启用 · 模型设置</button>
@@ -91,7 +91,7 @@
 
       <section class="panel">
         <h2 class="matrix-title">四象限<button class="row-action" id="allPending">查看全部 ›</button></h2>
-        <div class="board" id="board"></div>
+        <div class="board" id="board" role="group" aria-label="四象限看板"></div>
       </section>
     </div>
 
@@ -286,6 +286,7 @@
 </dialog>
 <script src="/model.js"></script>
 <script src="/holidays.js"></script>
+<script src="/pet-clock.js"></script>
 <script src="/when.js"></script>
 <script src="/app.js"></script>
 <script src="/backups.js"></script>

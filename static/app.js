@@ -76,6 +76,7 @@ function el(tag, cls, text) {
 
 function setInfo(text, warn) {
   feedInfo.textContent = text;
+  feedInfo.classList.toggle("shortcut", text.startsWith("Enter "));
   feedInfo.classList.toggle("saved", !warn && text.startsWith("已保存"));
   feedInfo.classList.toggle("warn", !!warn);
 }
@@ -578,7 +579,7 @@ function renderAgenda() {
     el("span", "summary", "今天 " + today.size + " 项"));
   if (canExpand) {
     const toggle = el("button", "row-action", showAllDates ? "收起安排" :
-      "展开另 " + (all.length - summary.length) + " 项 ›");
+      "查看全部 " + all.length + " 项 ›");
     toggle.id = "moreDates";
     toggle.setAttribute("aria-expanded", showAllDates);
     toggle.onclick = () => {
@@ -733,6 +734,7 @@ function initPomodoro() {
     const pad = (n) => String(n).padStart(2, "0");
     $("countdown").textContent = pad(Math.floor(seconds / 60)) + ":" + pad(seconds % 60);
     $("clockFill").style.width = (1 - ms / total) * 100 + "%";
+    window.syncPetClock?.(state.phase, state.status, seconds, ms / total);
     if (running) timeout = setTimeout(tick, ms % 1000 || 1000);
   }
 

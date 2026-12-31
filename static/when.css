@@ -64,3 +64,13 @@
   .when-custom { grid-template-columns: 1fr; }
   .when-actions button { padding: 6px; font-size: 13px; }
 }
+
+[data-desktop="quick"] .feed { display: flex; flex-direction: column; }
+[data-desktop="quick"] .when-hint:not(:empty) { order: 1; align-self: flex-start; }
+/* Use the shortcut line for the preview in compact windows. Keep errors visible. */
+[data-desktop="quick"] .feed:has(.when-hint:not(:empty)) .shortcut { display: none; }
+@media (max-height: 310px) {
+  [data-desktop="quick"] .feed { padding-bottom: 5px; }
+  [data-desktop="quick"] .when-hint:not(:empty) { display: flex; width: fit-content; font-size: 12px; }
+  [data-desktop="quick"] .feed-bar .btn { padding-block: 4px; }
+}

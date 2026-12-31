@@ -5,7 +5,7 @@
 
 可在浏览器里使用，也可在 Windows 上以桌宠模式运行。
 
-## 日常使用（Windows v0.1.8）
+## 日常使用（Windows v0.1.9）
 
 点击桌宠打开快捷输入，Enter 提交，Shift+Enter 换行。完整页面可查看近期任务，点击象限条数查看全部待办，在条目页搜索标题、内容或来源。完成或归档后可在 8 秒内点击「撤销」或按 Enter 恢复原状态。若条目已发生变化，点「查看」核对详情，必要时手动放回进行中。
 
@@ -109,7 +109,7 @@ python -m app
 
 默认是规则引擎，不需要任何配置。
 
-Windows v0.1.8 在「完整页面 → 模型设置」先选常用模型，核对发送地址和模型 ID 后再输入对应服务的密钥。默认仍用本地规则，首次打开预选 DeepSeek Flash。选择只改变草稿，关闭即放弃。原有地址和模型都匹配时显示预设，其他配置保留在「自定义 / 高级设置」中。
+Windows v0.1.9 在「完整页面 → 模型设置」先选常用模型，核对发送地址和模型 ID 后再输入对应服务的密钥。默认仍用本地规则，首次打开预选 DeepSeek Flash。选择只改变草稿，关闭即放弃。原有地址和模型都匹配时显示预设，其他配置保留在「自定义 / 高级设置」中。
 「测试连接并导入模型」读取 /models，候选加入同一个下拉框。列表不保证对话权限。已有选择不在列表时保留选择且不发起对话，可单独测试。自定义模式可手填模型名，留空时优先同址已保存模型，否则按名称优先 Flash、常用聊天和轻量模型。
 换地址清除待发密钥和候选。OpenAI 官方根地址自动使用 /v1，DeepSeek 可用根地址。其他服务需要 /v1 时请显式填写，不自动更换前缀重试。
 
@@ -192,12 +192,12 @@ data/       SQLite 数据（已 gitignore）
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt "pyinstaller>=6.9"
-.\.venv\Scripts\python.exe tools/build_windows.py --version 0.1.8
+.\.venv\Scripts\python.exe tools/build_windows.py --version 0.1.9
 ```
 
 ### 从 v0.1.1 首次升级
 
-1. 从托盘退出旧版，备份整个旧目录。把 v0.1.8 解压到新的可写本地目录。
+1. 从托盘退出旧版，备份整个旧目录。把 v0.1.9 解压到新的可写本地目录。
 2. 把旧版 `_internal/data` 整个复制到新版 `_internal/data`，包括 SQLite 附属文件和 skins。如有 `_internal/.env`、自定义配置及其他个人文件，也按原相对路径复制。不要覆盖新版程序文件。若需保持快捷方式路径，可先把旧目录改名备份，再把新版目录改成原名。
 3. 双击根目录的 `DesktopPet.exe`，确认任务、日程和当前形象。不要直接启动 `runtime/DesktopPetApp.exe`。新版的 `_internal` 专供数据和设置使用，`runtime`、`launcher`、`.pet-update` 由程序管理，请勿在其中存放个人文件。
 
