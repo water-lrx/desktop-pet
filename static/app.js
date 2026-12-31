@@ -873,6 +873,18 @@ function editDetail(item) {
   const title = $("editTitle"), due = $("editDue"), clear = $("editClear");
   const error = form.querySelector(".edit-error");
   title.value = item.title || "";
+  // Count Unicode code points like Python len(). Native maxlength truncates
+  // pasted astral characters before the input event reaches us.
+  function validateTitle() {
+    const value = title.value.trim();
+    const length = Array.from(value).length;
+    error.textContent = !value ? "标题不能为空" :
+      length > 200 && title.value !== item.title ? "标题最多 200 个字符，当前 " + length + " 个，请缩短后保存。" : "";
+    title.setAttribute("aria-invalid", String(!!error.textContent));
+    return !error.textContent;
+  }
+  title.oninput = event => { if (!event.isComposing) validateTitle(); };
+  title.oncompositionend = validateTitle;
   due.value = fmtDue(item.due_at).replace(" ", "T");
   const initialDue = due.value;
   clear.closest("label").hidden = !item.due_at;
@@ -887,11 +899,8 @@ function editDetail(item) {
     event.preventDefault();
     if (saving.has(item.id)) return;
     const patch = {expected_status: item.status, expected_updated_at: item.updated_at};
-    if (!title.value.trim()) {
-      error.textContent = "标题不能为空";
-      return title.focus();
-    }
-    if (title.value.trim() !== item.title) patch.title = title.value.trim();
+    if (!validateTitle()) return title.focus();
+    if (title.value !== item.title && title.value.trim() !== item.title) patch.title = title.value.trim();
     if (clear.checked) patch.due_at = null;
     else if (due.value !== initialDue) patch.due_at = due.value;
     if (!("title" in patch || "due_at" in patch)) return openDetail(item.id);

@@ -75,3 +75,34 @@ test("五千条合成记录全量搜索，逐批显示并保留键盘焦点", as
   assert.ok(await page.isHidden("#moreEntries"));
   assert.deepEqual(errors, []);
 });
+
+test("标题按 Unicode 字符计数，超长输入留在原处可修改", async t => {
+  const {page, url, errors} = await openPet(t);
+  page.setDefaultTimeout(5000);
+  const api = url + "/api/entries";
+  const original = await (await page.request.post(api, {data:{text:"合成 · 明天提交报告"}})).json();
+  const latest = async () => (await (await page.request.get(api)).json()).items[0];
+  await page.goto(url);
+  await page.click("#board .task-title");
+  await page.click(".edit-entry");
+  const title = page.locator("#editTitle");
+  const valid = "🚀".repeat(120) + "尾巴";
+  await title.fill(valid);
+  assert.equal(await title.inputValue(), valid);
+  await title.dispatchEvent("keydown", {key:"Enter", isComposing:true, bubbles:true});
+  await page.click("#editCancel");
+  assert.equal((await latest()).title, original.title);
+  await page.click(".edit-entry");
+  const tooLong = "🚀".repeat(199) + "尾巴";
+  await title.fill(tooLong);
+  await title.press("Enter");
+  await page.click(".entry-editor [type=submit]");
+  assert.match(await page.innerText("#editError"), /最多 200.*当前 201/);
+  assert.equal(await title.inputValue(), tooLong);
+  assert.equal((await latest()).title, original.title);
+  await title.fill(valid);
+  await title.press("Enter");
+  await page.waitForSelector("#detailModal", {state:"hidden"});
+  assert.equal((await latest()).title, valid);
+  assert.deepEqual(errors, []);
+});

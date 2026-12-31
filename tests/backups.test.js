@@ -49,6 +49,7 @@ test("备份校验、空库保护、按保护快照回退和损坏提示", { tim
   await page.setInputFiles("#dataFile", path.join(folder, filename));
   await page.waitForSelector("#dataReview:visible");
   assert.match(await page.textContent("#reviewText"), /重复 1/);
+  assert.match(await page.textContent("#reviewText"), /已完成和已归档共 0 条/);
   await click("dataApply");
   assert.match(await page.textContent("#dataMessage"), /已合并 0/);
   await page.selectOption("#dataList", empty);

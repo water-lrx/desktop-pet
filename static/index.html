@@ -149,10 +149,10 @@
 
 <template id="editTemplate">
   <form class="entry-editor">
-    <label>标题<input id="editTitle" type="text" maxlength="200" required></label>
+    <label>标题<input id="editTitle" type="text" aria-describedby="editError" required></label>
     <label>本地日期和时间<input id="editDue" type="datetime-local" min="0001-01-01T00:00" max="9999-12-31T23:59"></label>
     <label class="clear-due"><input type="checkbox" id="editClear">清除时间</label>
-    <div class="edit-error" role="alert"></div>
+    <div class="edit-error" id="editError" role="alert"></div>
     <div class="card-actions">
       <button type="button" id="editCancel">取消</button>
       <button type="submit" class="btn primary">保存</button>
