@@ -508,8 +508,8 @@ function renderAgenda() {
   const late = dated.filter(item => dueDate(item) < calData.today);
   const next = dated.filter(item => dueDate(item).slice(0, 10) > calData.today);
   const urgent = pending.filter(item => item.quadrant === "Q1" && !dueDate(item));
-  // Reserve a row for the next deadline even when today is busy.
-  const summary = [...today.slice(0, 3), ...next.slice(0, 1)];
+  const summary = today.slice(0, 4);
+  if (summary.length < 4) summary.push(...next.slice(0, 1));
   if (!today.length) summary.unshift(...late.slice(-1));
   if (summary.length < 4) summary.push(...urgent.slice(0, 4 - summary.length));
   const all = [...late, ...today, ...next, ...urgent];
@@ -520,7 +520,8 @@ function renderAgenda() {
   head.append(el("span", "summary", "今天 " + today.length + " 项"));
   head.title = date.toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "short" });
   if (canExpand) {
-    const toggle = el("button", "row-action", showAllDates ? "收起" : "查看更多 ›");
+    const remaining = today.length > 4 ? "今天还有 " + (today.length - 4) + " 项 · " : "";
+    const toggle = el("button", "row-action", showAllDates ? "收起" : remaining + "查看更多 ›");
     toggle.id = "moreDates";
     toggle.setAttribute("aria-expanded", showAllDates);
     toggle.onclick = () => {
@@ -912,7 +913,7 @@ function openDetail(id) {
   body.appendChild(renderCard(item));
   $("detailModal").hidden = false;
   body.parentElement.scrollTop = 0;
-  body.querySelector(".edit-entry").focus({preventScroll: true});
+  $("detailClose").focus({preventScroll: true});
 }
 
 function closeDetail() {

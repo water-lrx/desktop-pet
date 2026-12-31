@@ -10,7 +10,7 @@ test("快捷面板、搜索和弹窗的键盘焦点", async t => {
   await page.evaluate(() => {
     window.pywebview = {api: {
       resize() {},
-      model_control: action => action === "status" ? {enabled: false, base: "", model: ""} : "",
+      model_control: action => action === "status" ? {enabled: false, source: "本地规则", base: "", model: ""} : "",
     }};
     dispatchEvent(new Event("pywebviewready"));
     dispatchEvent(new Event("pet-open"));
@@ -58,6 +58,7 @@ test("快捷面板、搜索和弹窗的键盘焦点", async t => {
     await press("Control+f");
     assert.ok(await focused("#" + dialog + " *"));
     if (trigger === "modelGuide") {
+      assert.equal(await page.innerText("#modelState"), "本地规则");
       await page.selectOption("#modelList", "deepseek-flash");
       await page.selectOption("#modelList", "");
       await page.focus("#modelList");

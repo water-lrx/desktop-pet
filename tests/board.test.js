@@ -62,6 +62,8 @@ test("看板、搜索、详情和日历同步，窄屏保持可用", async t => 
   }
   await page.evaluate(() => refresh());
   assert.equal(await page.locator("#board .task-title").count(), 3);
+  assert.equal(await page.locator("#agenda .task-title").count(), 4);
+  assert.match(await page.innerText("#moreDates"), /今天还有 3 项/);
   await page.click("#moreDates");
   assert.equal(await page.locator("#agenda .task-title").count(), 7);
   await page.click(".quad-count:enabled");

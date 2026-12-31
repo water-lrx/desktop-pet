@@ -58,7 +58,8 @@
     if (!state) return;
     get("Open").hidden = false;
     get("Guide").hidden = state.enabled;
-    get("State").textContent = (state.enabled ? "已配置 · " : "本地规则 · ") + state.source;
+    const mode = state.enabled ? "已配置" : "本地规则";
+    get("State").textContent = state.source && state.source !== mode ? mode + " · " + state.source : mode;
     resetList();
     base.value = state.base;
     model.value = state.model;
