@@ -355,6 +355,11 @@ button:disabled { cursor: default; opacity: .6; }
 
 .card-actions button:hover { background: var(--soft); }
 .card-actions .danger { color: #ad3027; margin-left: auto; }
+.delete-check { margin-bottom: 14px; padding: 12px 14px; border-radius: 10px; background: #fff1e9; }
+.delete-check strong { font-size: 16px; }
+.delete-check p { margin: 3px 0 10px; color: #674636; overflow-wrap: anywhere; }
+#deleteConfirm { background: #ae3528; border-color: transparent; margin-left: 10px; color: white; }
+#deleteConfirm:hover { background: #91291d; }
 .card-actions [data-act="done"] { background: var(--accent); color: white; border-color: transparent; }
 
 .filters { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }

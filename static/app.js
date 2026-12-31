@@ -75,6 +75,7 @@ function el(tag, cls, text) {
 }
 
 function setInfo(text, warn) {
+  delete feedInfo.dataset.savedId;
   feedInfo.textContent = text;
   feedInfo.classList.toggle("shortcut", text.startsWith("Enter "));
   feedInfo.classList.toggle("saved", !warn && text.startsWith("已保存"));
@@ -282,6 +283,7 @@ async function submitFeed(event) {
     if (item.due_at && !feedInfo.classList.contains("warn")) {
       setInfo("已保存 · " + fmtDue(item.due_at) + (item.quadrant ? " · " + item.quadrant : ""));
     }
+    feedInfo.dataset.savedId = item.id;
     await refreshAfterFeed();
   } catch (err) {
     setInfo("发送失败，草稿已保留 · " + err.message, true);
@@ -1173,11 +1175,45 @@ document.addEventListener("click", async (event) => {
   } else if (["done", "archived", "active"].includes(act)) {
     await changeEntry(target, { status: act });
   } else if (act === "delete") {
-    await changeEntry(target, null);
+    askDelete(target);
   }
 });
 
 const saving = new Set();
+
+function askDelete(trigger) {
+  const id = Number(trigger.dataset.id);
+  const item = findItem(id);
+  if (!item || detailId !== id || saving.has(id)) return;
+  const panel = el("section", "delete-check");
+  panel.setAttribute("aria-labelledby", "deleteHeading");
+  const heading = el("strong", "", "删除这条记录？");
+  heading.id = "deleteHeading";
+  const title = Array.from(item.title || "未命名");
+  const shortTitle = title.slice(0, 25).join("") + (title.length > 25 ? "…" : "");
+  const note = el("p", "", "「" + shortTitle + "」删除后无法撤销。");
+  note.id = "deleteNote";
+  const cancel = el("button", "btn", "取消");
+  cancel.id = "deleteCancel";
+  cancel.setAttribute("aria-describedby", "deleteHeading deleteNote");
+  const confirm = el("button", "btn", "确认删除");
+  confirm.id = "deleteConfirm";
+  confirm.setAttribute("aria-describedby", "deleteNote");
+  confirm.dataset.id = id;
+  cancel.onclick = () => {
+    panel.remove();
+    trigger.disabled = false;
+    trigger.focus();
+  };
+  confirm.onclick = event => {
+    if (event.detail <= 1) changeEntry(confirm, null);
+  };
+  trigger.disabled = true;
+  panel.append(heading, note, cancel, confirm);
+  trigger.closest(".card-actions").after(panel);
+  cancel.focus({preventScroll: true});
+  panel.scrollIntoView({block: "nearest"});
+}
 
 async function changeEntry(target, changes) {
   const id = Number(target.dataset.id);
@@ -1188,10 +1224,27 @@ async function changeEntry(target, changes) {
   if (input) input.readOnly = true;
   target.disabled = true;
   try {
+    if (!changes) {
+      // The API deletes by ID alone. Recheck the displayed snapshot and
+      // abandon the action if the user cancelled or a refresh replaced it.
+      const version = refreshVersion;
+      const list = await request("GET", "/api/entries");
+      if (!target.isConnected || detailId !== id || version !== refreshVersion) return;
+      const latest = list.items.find(row => row.id === id);
+      if (!latest || ["created_at", "updated_at", "status", "title"].some(key => latest[key] !== item[key])) {
+        closeDetail();
+        await refresh().catch(() => {});
+        return notifyAction("记录已变更或不存在，已取消删除。", true);
+      }
+      $("deleteCancel").disabled = true;
+      target.textContent = "删除中…";
+    }
     const settling = ["done", "archived"].includes(changes?.status);
     const guarded = settling ? { ...changes, expected_status: item.status, expected_updated_at: item.updated_at } : changes;
     const updated = await request(changes ? "PATCH" : "DELETE", "/api/entries/" + id, guarded);
-    if (changes?.answer) answerDrafts.delete(id);
+    if (!changes && updated.deleted !== id) throw new Error("无法确认删除结果，请刷新核对。");
+    if (!changes && feedInfo.dataset.savedId === String(id)) setInfo("Enter 发送 · Shift+Enter 换行 · 支持拖入");
+    if (!changes || changes.answer) answerDrafts.delete(id);
     if (detailId === id && !changes?.quadrant) closeDetail();
     const label = changes?.expected_status ? "已撤销" : !changes ? "已删除" : changes.quadrant ? "已移至 " + changes.quadrant :
       changes.answer ? (updated.status === "needs_info" ? "已回答，仍需补充" : "已确认 · " + updated.quadrant) :
@@ -1205,7 +1258,7 @@ async function changeEntry(target, changes) {
         (next || document.querySelector("#viewSwitch .active")).focus({ preventScroll: true });
       }
     } catch {
-      notifyAction("已保存，页面刷新失败，请重新加载。", true);
+      notifyAction((changes ? "已保存" : "已删除") + "，页面刷新失败，请重新加载。", true);
     }
   } catch (err) {
     if (err.status === 409 || err.status === 404) {
@@ -1215,6 +1268,11 @@ async function changeEntry(target, changes) {
     if (changes?.quadrant) target.value = item?.quadrant || "";
     notifyAction("操作失败：" + err.message, true);
   } finally {
+    if (!changes && target.isConnected) {
+      target.textContent = "确认删除";
+      $("deleteCancel").disabled = false;
+      $("deleteCancel").focus();
+    }
     if (input) input.readOnly = false;
     target.disabled = false;
     saving.delete(id);
@@ -1250,7 +1308,8 @@ document.addEventListener("keydown", (event) => {
   }
   if (event.key === "Escape" && detailId !== null) {
     event.preventDefault();
-    if ($("editCancel") && !$("detailModal").hidden) openDetail(detailId);
+    if ($("deleteCancel")) $("deleteCancel").click();
+    else if ($("editCancel") && !$("detailModal").hidden) openDetail(detailId);
     else closeDetail();
     return;
   }
