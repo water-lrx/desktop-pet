@@ -411,6 +411,23 @@ function titleButton(item, compact = false) {
   return title;
 }
 
+// Copying a whole shortened label should yield the original title. Leave
+// partial selections, form fields and multi-row selections to the browser.
+document.addEventListener("copy", event => {
+  if (!event.clipboardData || event.target.closest("input, textarea, [contenteditable]")) return;
+  const selection = getSelection();
+  if (!selection.rangeCount || selection.isCollapsed) return;
+  const root = selection.getRangeAt(0).commonAncestorContainer;
+  const label = (root.nodeType === Node.TEXT_NODE ? root.parentElement : root)
+    .closest?.(".task-title, .chip-title, .cal-row-title");
+  if (!label || selection.toString() !== label.textContent) return;
+  const item = findItem(Number(label.closest("[data-entry]").dataset.entry));
+  if (item?.title && item.title !== label.textContent && scheduledTitle(item) === label.textContent) {
+    event.clipboardData.setData("text/plain", item.title);
+    event.preventDefault();
+  }
+});
+
 function actionButton(item, act, text) {
   const button = el("button", "row-action", text);
   button.dataset.act = act;
@@ -1206,7 +1223,7 @@ function askDelete(trigger) {
     trigger.focus();
   };
   confirm.onclick = event => {
-    if (event.detail <= 1) changeEntry(confirm, null);
+    if (event.detail <= 1) changeEntry(confirm, null, item);
   };
   trigger.disabled = true;
   panel.append(heading, note, cancel, confirm);
@@ -1215,32 +1232,22 @@ function askDelete(trigger) {
   panel.scrollIntoView({block: "nearest"});
 }
 
-async function changeEntry(target, changes) {
+async function changeEntry(target, changes, confirmed = null) {
   const id = Number(target.dataset.id);
   if (saving.has(id)) return;
   saving.add(id);
-  const item = findItem(id);
+  const item = confirmed || findItem(id);
   const input = target.closest(".card")?.querySelector("input[data-answer-for]");
   if (input) input.readOnly = true;
   target.disabled = true;
   try {
     if (!changes) {
-      // The API deletes by ID alone. Recheck the displayed snapshot and
-      // abandon the action if the user cancelled or a refresh replaced it.
-      const version = refreshVersion;
-      const list = await request("GET", "/api/entries");
-      if (!target.isConnected || detailId !== id || version !== refreshVersion) return;
-      const latest = list.items.find(row => row.id === id);
-      if (!latest || ["created_at", "updated_at", "status", "title"].some(key => latest[key] !== item[key])) {
-        closeDetail();
-        await refresh().catch(() => {});
-        return notifyAction("记录已变更或不存在，已取消删除。", true);
-      }
+      if (!confirmed || !target.isConnected || detailId !== id) return;
       $("deleteCancel").disabled = true;
       target.textContent = "删除中…";
     }
     const settling = ["done", "archived"].includes(changes?.status);
-    const guarded = settling ? { ...changes, expected_status: item.status, expected_updated_at: item.updated_at } : changes;
+    const guarded = settling || confirmed ? { ...changes, expected_status: item.status, expected_updated_at: item.updated_at } : changes;
     const updated = await request(changes ? "PATCH" : "DELETE", "/api/entries/" + id, guarded);
     if (!changes && updated.deleted !== id) throw new Error("无法确认删除结果，请刷新核对。");
     if (!changes && feedInfo.dataset.savedId === String(id)) setInfo("Enter 发送 · Shift+Enter 换行 · 支持拖入");
@@ -1262,7 +1269,9 @@ async function changeEntry(target, changes) {
     }
   } catch (err) {
     if (err.status === 409 || err.status === 404) {
+      if (confirmed && detailId === id) closeDetail();
       await refresh().catch(() => {});
+      if (confirmed) return notifyAction("记录已变更或不存在，已取消删除。", true);
       return notifyAction(err.message, true, err.status === 409 ? id : null);
     }
     if (changes?.quadrant) target.value = item?.quadrant || "";

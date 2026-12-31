@@ -44,6 +44,14 @@ test("只精简有明确时间的规则标题，改期不改变原文，手改�
   const title = page.locator("#agenda .task-title");
   assert.equal(await title.innerText(),"必须提交重要报告");
   assert.equal(await title.getAttribute("title"),text);
+  assert.equal(await title.evaluate(node => {
+    const selection = getSelection();
+    selection.selectAllChildren(node);
+    const data = new DataTransfer();
+    node.dispatchEvent(new ClipboardEvent("copy",{bubbles:true,cancelable:true,clipboardData:data}));
+    selection.removeAllRanges();
+    return data.getData("text/plain");
+  }),text);
   await page.evaluate(async()=>{calMonth="2030-01";await refresh()});
   await page.click("[data-view=calendar]");
   assert.equal(await page.innerText('[data-date="2030-01-04"] .chip-title'),"必须提交重要报告");

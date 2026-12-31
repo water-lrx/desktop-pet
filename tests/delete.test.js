@@ -69,8 +69,29 @@ test("确认期间远端改动或刷新会使旧的删除确认失效", async t 
   assert.equal(await page.isVisible("#deleteConfirm"), false);
   await page.click(trigger);
   await page.request.patch(api + "/" + entry.id, {data:{status:"archived"}});
+  const conflict = page.waitForResponse(r => r.request().method() === "DELETE");
   await page.click("#deleteConfirm");
   await page.locator("#actionMessage").filter({hasText:"已取消删除"}).waitFor();
-  assert.deepEqual(deletes, []);
+  const result = await conflict;
+  assert.equal(result.status(), 409);
+  assert.deepEqual(result.request().postDataJSON(), {expected_status:entry.status, expected_updated_at:entry.updated_at});
+  assert.deepEqual(deletes, [api + "/" + entry.id]);
   assert.equal((await (await page.request.get(api)).json()).items[0].status, "archived");
+});
+
+test("确认后提交前另一窗口只改时间，也不会删除新版本", async t => {
+  const {page, api} = await detail(t, "今天上午九点去开会");
+  const entry = (await (await page.request.get(api)).json()).items[0];
+  await page.click(trigger);
+  const url = api + "/" + entry.id;
+  await page.route(url, async route => {
+    const changed = await page.request.patch(url, {data:{
+      expected_status:entry.status, expected_updated_at:entry.updated_at, due_at:"2032-08-17T16:25"
+    }});
+    assert.ok(changed.ok());
+    await route.continue();
+  }, {times:1});
+  await page.click("#deleteConfirm");
+  await page.locator("#actionMessage").filter({hasText:"已取消删除"}).waitFor();
+  assert.equal((await (await page.request.get(api)).json()).items[0].due_at, "2032-08-17T16:25:00");
 });

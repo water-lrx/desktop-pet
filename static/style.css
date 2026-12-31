@@ -461,7 +461,14 @@ button:disabled { cursor: default; opacity: .6; }
 .cal-chip.none { border-left-color: var(--muted); }
 
 .chip-kind { color: var(--muted); font-size: 11px; flex: none; }
-.chip-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chip-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
 
 .cal-chip.overdue { border-color: var(--q1); background: #fdecec; }
 .cal-chip.settled { opacity: 0.55; text-decoration: line-through; }
