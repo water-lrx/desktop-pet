@@ -134,6 +134,15 @@ PET_SIZE = (106, 128)
 PET_DIR = Path(__file__).resolve().parent.parent / "static/pet"
 
 
+def _fit_window(bounds, area, size, dpi):
+    scale = (dpi or 96) / 96
+    width = min(round(size[0] * scale), area.Width)
+    height = min(round(size[1] * scale), area.Height)
+    x = max(area.Left, min(bounds.X, area.Right - width))
+    y = max(area.Top, min(bounds.Y, area.Bottom - height))
+    return x, y, width, height
+
+
 class DesktopApi:
     """Small bridge used by desktop.js, kept independent for easy mocking."""
     def __init__(self, window, *, winforms=False):
@@ -142,6 +151,7 @@ class DesktopApi:
         self._updates = None
         self._window = window
         self._anchor = None
+        self._work_area = None
         self._size = PET_SIZE
         self._pose = "idle"
         self._frames = skins.frames(skins.current()) if winforms else {}
@@ -179,13 +189,17 @@ class DesktopApi:
     def _bind_pet_mouse(self):
         # The WebView is clipped while collapsed. Windows delivers hits on
         # nonzero-alpha pixels directly to the form, including the whiskers.
-        from System.Windows.Forms import MouseButtons
+        from System import Action
+        from System.Windows.Forms import Control, FormWindowState, MouseButtons, Screen, Timer
         form = self._window.native
         origin = None
         dragged = False
 
         def down(sender, event):
             nonlocal origin, dragged
+            # The first click already queued pet-open while WebView2 resizes.
+            if event.Clicks > 1:
+                return
             if self._size == PET_SIZE and event.Button in (MouseButtons.Left, MouseButtons.Right):
                 origin = event.Location
                 dragged = False
@@ -215,9 +229,32 @@ class DesktopApi:
         form.MouseMove += move
         form.MouseUp += up
 
+        # A monitor can disappear while asleep without a mouse or resize event.
+        # Check on the UI thread and leave active drags and hidden pets alone.
+        def check_area(sender, event):
+            if (not form.Visible or form.WindowState != FormWindowState.Normal
+                    or Control.MouseButtons != getattr(MouseButtons, "None")):
+                return
+            area = Screen.FromRectangle(form.Bounds).WorkingArea
+            dpi = ctypes.windll.user32.GetDpiForWindow(form.Handle.ToInt32())
+            # Only the full view has a draggable title bar.
+            reachable = (area.Contains(form.Left + form.Width // 2, form.Top)
+                         if self._size == (1120, 820) else area.Contains(form.Bounds))
+            if (area, dpi) != self._work_area or not reachable:
+                self._layout(self._size)
+
+        def watch():
+            timer = Timer()
+            timer.Interval = 1000
+            timer.Tick += check_area
+            form.Disposed += lambda sender, event: timer.Dispose()
+            timer.Start()
+
+        form.Invoke(Action(watch))
+
     def _restore(self):
         if self._winforms:
-            self._layout(self._size, show=True)
+            self._layout(None, show=True)
         else:
             self._window.show()
 
@@ -229,17 +266,20 @@ class DesktopApi:
         form = self._window.native
 
         def apply():
+            nonlocal size
+            if size is None:
+                size = self._size
             if show:
                 form.WindowState = FormWindowState.Normal
             if self._size == PET_SIZE or self._anchor is None:
-                self._anchor = form.Location
-            area = Screen.FromPoint(self._anchor).WorkingArea
-            scale = ctypes.windll.user32.GetDpiForWindow(form.Handle.ToInt32()) / 96 or 1
-            width = min(round(size[0] * scale), area.Width)
-            height = min(round(size[1] * scale), area.Height)
-            x = max(area.Left, min(self._anchor.X, area.Right - width))
-            y = max(area.Top, min(self._anchor.Y, area.Bottom - height))
+                self._anchor = form.Bounds
+            # Keep title-bar moves on restore, but return to the pet on collapse.
+            # A few pixels across a monitor seam should not pull the pet across.
+            bounds = self._anchor if size == PET_SIZE else form.Bounds
+            area = Screen.FromRectangle(bounds).WorkingArea
             hwnd = form.Handle.ToInt32()
+            dpi = ctypes.windll.user32.GetDpiForWindow(hwnd)
+            x, y, width, height = _fit_window(bounds, area, size, dpi)
             # Keep WebView2 running for timers and drafts, but prevent its
             # opaque child HWND from painting over the layered surface.
             clip = None
@@ -250,6 +290,7 @@ class DesktopApi:
             if size != PET_SIZE:
                 paint(hwnd, width, height, None)
             form.SetBounds(x, y, width, height)
+            self._work_area = area, dpi
             if size == PET_SIZE:
                 paint(hwnd, width, height, self._frames[self._pose])
             self._size = size
