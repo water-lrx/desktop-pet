@@ -12,7 +12,8 @@ def test_builtin_download_and_offline_switch(client):
     server = DesktopServer().start()
     try:
         items = client.get("/api/skins").json()["items"]
-        assert [i["installed"] for i in items] == [True, False, False, False]
+        assert [i["id"] for i in items if i["installed"]] == ["orange"]
+        assert next(i for i in items if i["id"] == "shinchan")["name"] == "蜡笔小新"
         assert client.post("/api/skins/mist/use").status_code == 409
         for key in skins.CATALOG:
             result = httpx.post(server.url + "/api/skins/" + key + "/download", trust_env=False)
@@ -21,6 +22,13 @@ def test_builtin_download_and_offline_switch(client):
                 for pose in skins.POSES:
                     frame = client.get(f"/api/skins/{key}/{pose}.png").content
                     assert frame == archive.read(pose + ".png")
+                    if key == "shinchan":
+                        image = Image.open(BytesIO(frame))
+                        assert image.size == (424, 512)
+                        left, top, right, bottom = image.getchannel("A").getbbox()
+                        assert 0 < left < right < image.width
+                        assert (top, bottom) == (8, 504)
+                        continue
                     original = Image.open(skins.STATIC / "pet" / (pose + ".png"))
                     assert Image.open(BytesIO(frame)).getchannel("A") == original.getchannel("A")
     finally:

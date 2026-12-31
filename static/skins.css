@@ -7,7 +7,7 @@
 #skinShop::backdrop { background: #32221866; }
 #skinShop header { display: flex; justify-content: space-between; align-items: center; }
 #skinHeading { font-size: 19px; margin: 0; }
-#skinList { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
+#skinList { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-top: 18px; }
 .skin-card {
   display: grid; justify-items: center; align-items: center; gap: 4px;
   background: white; border: 1px solid var(--line); border-radius: 15px; padding: 16px 0 12px;
@@ -19,7 +19,7 @@
 .skin-card .btn, .skin-check { font-size: 13px; margin-top: 8px; padding: 7px 10px; }
 .skin-check { color: #95490f; font-weight: 600; }
 #skinMessage { text-align: center; min-height: 22px; margin-top: 12px; }
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   #skinList { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .skin-card img { height: 90px; }
   #skinShop { padding: 12px; }
