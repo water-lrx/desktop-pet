@@ -151,11 +151,11 @@ data/       SQLite 数据（已 gitignore）
   结构都符合 schema；提问尺度对齐规则引擎（只在看不出要做什么时问，链接和文件直接算资料）。
 ## Windows 便携包
 
-在 Windows 的 Python 3.9+ 环境运行以下命令即可生成无需安装 Python 的便携包。构建会在 `dist/releases` 之外生成 `dist/DesktopPet-<版本>-windows-x64` 目录及同名 zip 文件，zip 内包含 `DesktopPet.exe`。
+在 Windows 的 Python 3.9+ 环境运行以下命令即可生成无需安装 Python 的便携包。构建会在 `dist/releases` 下生成 `DesktopPet-<版本>-windows-x64` 目录及同名 zip 文件，zip 内包含 `DesktopPet.exe`。
 
 ```powershell
 python -m pip install -r requirements.txt pyinstaller
-python tools/build_windows.py --version 0.1.0
+python tools/build_windows.py --version 0.1.1
 ```
 
-双击 `DesktopPet.exe` 启动桌面宠物。发布时将 zip 上传到 GitHub Release，更新接口会在 `assets` 字段返回每个资产的直接下载地址。
+双击 `DesktopPet.exe` 启动桌面宠物。展开完整窗口，点击“检查更新”。默认检查 water-lrx/desktop-pet 的最新正式发布，环境变量或便携包 `_internal/.env` 里的 `UPDATE_GITHUB_REPO=owner/repo` 可覆盖默认值，显式留空可关闭检查。发现新版后可打开发布页或在浏览器下载 Windows x64 包，需手动解压升级。

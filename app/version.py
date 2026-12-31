@@ -8,7 +8,7 @@ import urllib.request
 import json
 from typing import Any, Dict
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 USER_AGENT = "desktop-pet/%s" % VERSION
 
 
@@ -18,7 +18,7 @@ def _version(value: str) -> tuple[int, ...]:
 
 
 def check_update() -> Dict[str, Any]:
-    repo = os.getenv("UPDATE_GITHUB_REPO", "").strip()
+    repo = os.getenv("UPDATE_GITHUB_REPO", "water-lrx/desktop-pet").strip()
     result = {"current": VERSION, "configured": bool(repo)}
     if not repo:
         result.update({"status": "unconfigured", "message": "尚未配置 UPDATE_GITHUB_REPO"})
@@ -59,5 +59,5 @@ def check_update() -> Dict[str, Any]:
             "content_type": asset.get("content_type"),
         })
     return {**result, "status": status, "latest": latest, "name": payload.get("name") or latest,
-            "body": payload.get("body") or "暂无更新说明", "url": payload.get("html_url") or url,
+            "body": payload.get("body") or "暂无更新说明", "url": payload.get("html_url") or f"https://github.com/{repo}/releases/latest",
             "assets": assets}

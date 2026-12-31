@@ -1,6 +1,6 @@
 """Build a portable Windows release with PyInstaller.
 
-Usage: python tools/build_windows.py [--version 0.1.0]
+Usage: python tools/build_windows.py [--version 0.1.1]
 The resulting zip is written to dist/releases and contains DesktopPet.exe.
 """
 from __future__ import annotations
@@ -12,11 +12,13 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from app.version import VERSION
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--version", default="0.1.0")
+    parser.add_argument("--version", default=VERSION)
     args = parser.parse_args()
     dist = ROOT / "dist"
     work = ROOT / "build"
