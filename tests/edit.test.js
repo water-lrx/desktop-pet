@@ -48,3 +48,30 @@ test("详情改期同步日历与搜索，取消、键盘撤销和冲突保护",
   assert.equal(latest.due_at, null);
   assert.deepEqual(errors, []);
 });
+
+test("五千条合成记录全量搜索，逐批显示并保留键盘焦点", async t => {
+  const {page, url, errors} = await openPet(t);
+  await page.goto(url);
+  await page.waitForSelector("#board .quad");
+  await page.click("[data-view=entries]");
+  const elapsed = await page.evaluate(() => {
+    entries = Array.from({length:5000}, (_, index) => ({
+      id:index+1, title:"合成记录" + index, raw_text:"测试内容", status:"active", quadrant:"Q2"
+    }));
+    $("entrySearch").value = "合";
+    const start = performance.now();
+    renderEntries();
+    document.querySelector("#entryList").getBoundingClientRect();
+    return performance.now() - start;
+  });
+  t.diagnostic("5000 matches, first render including layout: " + elapsed.toFixed(1) + "ms");
+  assert.match(await page.innerText("#matchCount"), /匹配 5000/);
+  assert.equal(await page.locator("#entryList .result").count(), 60);
+  await page.press("#moreEntries", "Enter");
+  assert.equal(await page.locator("#entryList .result").count(), 120);
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), "合成记录60");
+  await page.fill("#entrySearch", "记录4999");
+  assert.equal(await page.locator("#entryList .result").count(), 1);
+  assert.ok(await page.isHidden("#moreEntries"));
+  assert.deepEqual(errors, []);
+});

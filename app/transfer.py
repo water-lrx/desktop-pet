@@ -87,7 +87,7 @@ def validate(data):
         ident = row["id"]
         require(type(ident) is int and 0 < ident < 2**53 and ident not in ids)
         ids.add(ident)
-        require(type(row["manual_override"]) is int and row["manual_override"] in (0, 1))
+        require(type(row["manual_override"]) is int and 0 <= row["manual_override"] <= db.MANUAL_ALL)
         for k, v in row.items():
             if k not in ("id", "manual_override"):
                 require(v is None or isinstance(v, str))

@@ -233,3 +233,53 @@ def test_guarded_edit_and_undo_roundtrip(client, monkeypatch):
         snapshot = transfer.unpack(transfer.pack(transfer.read(conn)))
         transfer.apply(conn, snapshot["entries"], {}, True)
     assert db.get(original["id"]) == cleared
+
+
+def test_manual_fields_survive_answer_and_import(client, tmp_path, monkeypatch):
+    from app import db, transfer
+
+    def edit(item, **changes):
+        response = client.patch("/api/entries/%d" % item["id"], json={
+            "expected_status": item["status"], "expected_updated_at": item["updated_at"], **changes})
+        assert response.is_success, response.text
+        return response.json()
+
+    def pending():
+        return client.post("/api/entries", json={"text": "嗯嗯"}).json()
+
+    when = "2027-06-20T12:30"
+    first = edit(pending(), title="合成标题")
+    second = edit(pending(), due_at=when)
+    third = edit(edit(pending(), title="手动标题", due_at=when), due_at=None)
+    fourth = edit(edit(pending(), quadrant="Q2"), status="needs_info")
+    assert first["status"] == second["status"] == third["status"] == "needs_info"
+    with db.connect() as conn:
+        source = transfer.unpack(transfer.pack(transfer.read(conn)))
+    monkeypatch.setenv("PET_DB_PATH", str(tmp_path / "reimport" / "pet.db"))
+    with db.connect() as conn:
+        transfer.apply(conn, source["entries"], {}, False)
+        assert transfer.plan(transfer.read(conn), source, False)[0]["duplicates"] == 4
+    answer = "今天必须提交重要报告"
+    a, b, c, d = [edit(item, answer=answer) for item in (first, second, third, fourth)]
+    assert a["title"] == "合成标题" and a["due_at"]
+    assert b["title"] != second["title"] and b["due_at"] == when + ":00"
+    assert "2027-06-20 12:30" in b["next_action"]
+    assert c["title"] == "手动标题" and c["due_at"] is None
+    assert when in c["reason"] and "时间点" not in c["next_action"]
+    assert d["quadrant"] == "Q2" and d["urgency"] == "low"
+    assert all(r["manual_override"] and "修改前" in r["reason"] for r in (a, b, c, d))
+
+
+def test_slow_answer_cannot_overwrite_newer_edit(client, monkeypatch):
+    from app import db, engine
+
+    item = client.post("/api/entries", json={"text": "嗯嗯"}).json()
+    original = engine.classify
+
+    def delayed(*args, **kwargs):
+        db.update(item["id"], {"title": "合成新标题"})
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(engine, "classify", delayed)
+    assert client.patch("/api/entries/%d" % item["id"], json={"answer": "交报告"}).status_code == 409
+    assert db.get(item["id"])["title"] == "合成新标题"

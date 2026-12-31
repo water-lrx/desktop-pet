@@ -12,6 +12,13 @@ from typing import Any, Dict, Iterator, List, Optional
 BASE_DIR = (Path(sys.executable).parent.parent / "_internal" if getattr(sys, "frozen", False)
             else Path(__file__).resolve().parent.parent)
 
+# Legacy 1 means the quadrant was set manually. Keep the API boolean,
+# but store independent overrides, including an explicitly cleared time.
+MANUAL_QUADRANT = 1
+MANUAL_TITLE = 2
+MANUAL_DUE = 4
+MANUAL_ALL = MANUAL_QUADRANT | MANUAL_TITLE | MANUAL_DUE
+
 FIELDS = [
     "raw_text", "source_type", "source_ref", "attachment", "kind", "title",
     "importance", "urgency", "quadrant", "reason", "next_action", "due_at",
@@ -129,9 +136,11 @@ def create(data: Dict[str, Any], request_id: Optional[str] = None) -> Dict[str, 
     return _row(row)
 
 
-def get(entry_id: int) -> Optional[Dict[str, Any]]:
+def get(entry_id: int, *, include_flags=False) -> Optional[Dict[str, Any]]:
     with connect() as conn:
         row = conn.execute("SELECT * FROM entry WHERE id = ?", (entry_id,)).fetchone()
+    if row and include_flags:
+        return dict(row)
     return _row(row) if row else None
 
 

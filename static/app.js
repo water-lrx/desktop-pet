@@ -353,7 +353,7 @@ function renderCard(item, questionOnly = false) {
     const input = el("input");
     input.type = "text";
     input.setAttribute("aria-label", item.question);
-    input.placeholder = "补充时间或重要性";
+    input.placeholder = "在这里补充一句";
     input.dataset.answerFor = item.id;
     input.value = answerDrafts.get(item.id) || "";
     input.oninput = () => {
@@ -431,7 +431,7 @@ function matchSnippet(item, query) {
     if (at < 0) continue;
     const start = Math.max(0, at - 12);
     const end = at + query.length + 24;
-    return el("div", "snippet", label + " · " + (start ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : ""));
+    return label + " · " + (start ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "");
   }
   return null;
 }
@@ -448,7 +448,7 @@ function taskRow(item, mode, snippet) {
       el("span", "", item.manual_override ? "人工调整" : item.engine === "llm" ? "LLM 判定" : "规则判定"));
     if (dueDate(item)) tags.append(dueLabel(item, true));
     info.append(title);
-    if (snippet) info.append(snippet);
+    if (snippet) info.append(el("div", "snippet", snippet));
     info.append(tags);
     row.append(info);
   } else {
@@ -475,16 +475,24 @@ function taskRow(item, mode, snippet) {
   return row;
 }
 
+const RESULT_BATCH = 60;
+let resultKey, resultLimit;
+
 function renderEntries() {
   const query = $("entrySearch").value.trim().toLowerCase();
   const q = $("filterQuad").value;
+  const key = JSON.stringify([query, q, filterStatus]);
+  if (key !== resultKey) {
+    resultKey = key;
+    resultLimit = RESULT_BATCH;
+  }
   const result = [];
   for (const item of entries) {
     if (q && item.quadrant !== q) continue;
     if (filterStatus === "pending" ? !isPending(item) : filterStatus && item.status !== filterStatus) continue;
     const snippet = matchSnippet(item, query);
     if (query && !snippet && !item.title?.toLowerCase().includes(query)) continue;
-    result.push(taskRow(item, "result", snippet));
+    result.push({item, snippet});
   }
   const filtered = !!(filterStatus || query || q);
   $("clearSearch").disabled = !filtered && !$("entrySearch").value;
@@ -494,7 +502,21 @@ function renderEntries() {
     chip.classList.toggle("active", active);
     chip.setAttribute("aria-pressed", active);
   }
-  $("entryList").replaceChildren(...result);
+  const list = $("entryList"), more = $("moreEntries");
+  list.replaceChildren();
+  function append(start) {
+    const rows = result.slice(start, resultLimit).map(({item, snippet}) => taskRow(item, "result", snippet));
+    list.append(...rows);
+    more.hidden = result.length <= resultLimit;
+    more.textContent = "查看更多（还剩 " + Math.max(0, result.length - resultLimit) + " 条）";
+    if (start) rows[0]?.querySelector(".task-title").focus();
+  }
+  more.onclick = () => {
+    const start = resultLimit;
+    resultLimit += RESULT_BATCH;
+    append(start);
+  };
+  append(0);
   if (!result.length) $("entryList").append(el("div", "empty", filtered ? "没有匹配的条目，试试其他关键词或清除筛选。" : "还没有条目，喂我一点东西试试。"));
 }
 

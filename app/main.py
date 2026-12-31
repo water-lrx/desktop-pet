@@ -118,17 +118,20 @@ def edit_reason(entry, summary):
     # Preserve prior decisions in the existing snapshot-compatible text field.
     previous = " · ".join((entry["title"] or "未命名", entry["due_at"] or "时间待定",
                            entry["quadrant"] or "待确认"))
+    if entry["answer"]:
+        previous += " · 当时回答：" + entry["answer"]
     return f"{summary}\n修改前：{previous}\n{entry['reason'] or ''}".rstrip()
 
 
 @app.patch("/api/entries/{entry_id}", dependencies=[Depends(local_feed)])
 def patch_entry(entry_id: int, payload: EntryPatch) -> Dict[str, Any]:
-    entry = db.get(entry_id)
+    entry = db.get(entry_id, include_flags=True)
     if entry is None:
         raise HTTPException(404, "没有这条记录")
 
     changes: Dict[str, Any] = {}
 
+    flags = entry["manual_override"]
     editing = payload.model_fields_set & {"title", "due_at"}
     if editing:
         if not payload.expected_status or not payload.expected_updated_at:
@@ -151,8 +154,13 @@ def patch_entry(entry_id: int, payload: EntryPatch) -> Dict[str, Any]:
                     raise HTTPException(422, "请选择有效的本地日期和时间") from None
                 due = moment.isoformat()
             changes["due_at"] = due
-        changes["manual_override"] = 1
-        changes["reason"] = edit_reason(entry, "手动修改标题或时间，保留原象限与状态。")
+        if "title" in editing:
+            flags |= db.MANUAL_TITLE
+        if "due_at" in editing:
+            flags |= db.MANUAL_DUE
+        changes["manual_override"] = flags
+        label = "和".join(name for key, name in (("title", "标题"), ("due_at", "时间")) if key in editing)
+        changes["reason"] = edit_reason(entry, f"手动修改{label}，保留原象限与状态。")
         changes["next_action"] = next_step(entry["quadrant"], changes.get("due_at", entry["due_at"]))
 
     if payload.answer is not None:
@@ -171,7 +179,16 @@ def patch_entry(entry_id: int, payload: EntryPatch) -> Dict[str, Any]:
             changes.update({key: result[key] for key in CLASSIFIED_FIELDS})
             changes["question"] = result["question"]
             changes["status"] = result["status"]
-            changes["manual_override"] = 0
+            if flags:
+                if flags & db.MANUAL_TITLE:
+                    changes["title"] = entry["title"]
+                if flags & db.MANUAL_DUE:
+                    changes["due_at"] = entry["due_at"]
+                if flags & db.MANUAL_QUADRANT:
+                    for key in ("quadrant", "importance", "urgency"):
+                        changes[key] = entry[key]
+                changes["next_action"] = next_step(changes["quadrant"], changes["due_at"])
+                changes["reason"] = edit_reason(entry, "已按补充回答更新，保留手动设置。")
 
     if payload.status is not None:
         if payload.status not in VALID_STATUS:
@@ -206,7 +223,7 @@ def patch_entry(entry_id: int, payload: EntryPatch) -> Dict[str, Any]:
             "urgency": urgency,
             "quadrant": quadrant,
             "next_action": next_action,
-            "manual_override": 1,
+            "manual_override": flags | db.MANUAL_QUADRANT,
         })
         changes["reason"] = edit_reason(entry, "人工调整象限为 " + quadrant)
         if entry["status"] == "needs_info" and payload.status is None:
@@ -214,8 +231,10 @@ def patch_entry(entry_id: int, payload: EntryPatch) -> Dict[str, Any]:
 
     if (payload.expected_status is None) != (payload.expected_updated_at is None):
         raise HTTPException(422, "请同时提供原状态和更新时间")
-    result = db.update(entry_id, changes, expected_status=payload.expected_status,
-                       expected_updated_at=payload.expected_updated_at)
+    # A model response may arrive after a newer manual correction.
+    result = db.update(entry_id, changes,
+                       expected_status=payload.expected_status if payload.expected_status is not None else entry["status"],
+                       expected_updated_at=payload.expected_updated_at if payload.expected_updated_at is not None else entry["updated_at"])
     if result is None:
         raise HTTPException(409, "条目已变化，已保留最新状态。请查看详情后手动调整。")
     return result
