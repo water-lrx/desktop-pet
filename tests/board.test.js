@@ -99,6 +99,10 @@ test("看板、搜索、详情和日历同步，窄屏保持可用", async t => 
     for (const view of ["board", "entries", "calendar"]) {
       await page.click("[data-view=" + view + "]");
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), width + view);
+      if (width <= 420 && view === "board") {
+        assert.ok(await page.locator("#agenda .task-title, #board .task-title").evaluateAll(
+          nodes => nodes.length > 0 && nodes.every(node => node.scrollWidth <= node.clientWidth + 1)));
+      }
     }
   }
   assert.deepEqual(errors, []);

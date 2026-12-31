@@ -567,7 +567,11 @@ button:disabled { cursor: default; opacity: .6; }
   .board { grid-template-columns: 1fr; }
   .questions { display: block; }
   .questions .card { display: block; }
-  .questions .task-title { max-width: 100%; }
+  .questions .task-title, .agenda-row .task-title, .board-row .task-title {
+    max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+  }
+  .agenda-row time { min-width: 0; flex: 0 0 80px; }
+  .agenda-row, .board-row { padding-block: 4px; }
   .search-bar { flex-wrap: wrap; }
   .search-field { flex-basis: 100%; }
   .task-row.result { flex-wrap: wrap; gap: 4px; }
