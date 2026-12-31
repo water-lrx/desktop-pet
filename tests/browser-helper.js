@@ -4,12 +4,12 @@ const { tmpdir } = require("node:os");
 const { join } = require("node:path");
 const { chromium } = require("playwright-core");
 
-module.exports = async function openPet(t) {
+module.exports = async function openPet(t, serverArgs = ["-m", "uvicorn", "app.main:app", "--port", "0"]) {
   // Use a private database, bypass the .env loader and disable model access.
   const folder = mkdtempSync(join(tmpdir(), "pet-test-"));
   const env = { ...process.env, PET_DB_PATH: join(folder, "test.db"),
     PET_LLM_API_KEY: "", PET_LLM_BASE_URL: "", PET_LLM_MODEL: "" };
-  const server = spawn("python", ["-m", "uvicorn", "app.main:app", "--port", "0"],
+  const server = spawn("python", serverArgs,
     { env, windowsHide: true });
   const stopped = new Promise(resolve => server.once("close", resolve));
   t.after(async () => {

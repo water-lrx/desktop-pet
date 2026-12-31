@@ -6,14 +6,28 @@ const PetWhen = (() => {
   hint.className = "when-hint";
   hint.setAttribute("role", "status");
   field.after(hint);
-  let composing = false, timer, revision = 0;
+  let composing = false, timer, revision = 0, expires = 0;
   field.addEventListener("compositionstart", () => { composing = true; preview(); });
   field.addEventListener("compositionend", () => { composing = false; preview(); });
-  field.addEventListener("focus", () => { if (!hint.textContent) preview(); });
+  field.addEventListener("focus", () => { if (!hint.textContent || Date.now() >= expires) preview(); });
+  // A sleeping WebView can resume before its overdue timeout fires.
+  function checkTime() {
+    if (!expires) return;
+    if (Date.now() < expires) {
+      clearTimeout(timer);
+      timer = setTimeout(checkTime, expires - Date.now());
+      return;
+    }
+    hint.textContent = "";
+    if (!document.hidden && document.hasFocus() && document.activeElement === field) preview(0);
+  }
+  for (const event of ["focus", "pageshow", "pet-open"]) window.addEventListener(event, checkTime);
+  for (const event of ["visibilitychange", "resume"]) document.addEventListener(event, checkTime);
 
-  function preview() {
+  function preview(delay = 280) {
     const current = ++revision;
     clearTimeout(timer);
+    expires = 0;
     hint.textContent = "";
     if (composing || busy || queue.length || field.value.length > 300 ||
         !["127.0.0.1", "localhost", "[::1]"].includes(location.hostname)) return;
@@ -22,17 +36,18 @@ const PetWhen = (() => {
     if (URL_RE.test(text) || !/[今明昨天周星拜月日分时点:：]|\d\s*[-/号]/.test(text)) return;
     timer = setTimeout(async () => {
       try {
+        // Match the displayed minute, including the local date change at midnight.
+        const boundary = (Math.floor(Date.now() / 60000) + 1) * 60000;
         const result = await request("POST", "/api/entries/preview-time", {text},
           {redirect: "error", mode: "same-origin", cache: "no-store"});
-        if (current !== revision || text !== field.value.trim() || !result.due_at) return;
+        if (current !== revision || text !== field.value.trim()) return;
+        if (Date.now() >= boundary) return preview();
+        if (!result.due_at) return;
         hint.textContent = "预计时间  " + fmtDue(result.due_at);
-        // Relative deadlines are recalculated when sent.
-        timer = setTimeout(() => {
-          if (document.activeElement === field && document.hasFocus()) preview();
-          else hint.textContent = "";
-        }, 60000);
+        expires = boundary;
+        timer = setTimeout(checkTime, expires - Date.now());
       } catch { /* An unavailable preview must never affect sending. */ }
-    }, 280);
+    }, delay);
   }
 
   function button(label, cls = "") {
@@ -95,6 +110,15 @@ const PetWhen = (() => {
     if (item.due_at) actions.append(clear);
     actions.append(back, save);
     panel.append(choices, custom, status, actions);
+    // Never apply yesterday's relative labels after a long-open dialog resumes.
+    function staleDay() {
+      if (now.toDateString() === new Date().toDateString()) return false;
+      panel.replaceChildren();
+      populate(panel, item, original, cancel);
+      panel.querySelector(".when-status").textContent = "日期已更新，请重新选择";
+      panel.querySelector("button:enabled").focus();
+      return true;
+    }
     let clearing = false;
     function validate() {
       const value = day.value + "T" + clock.value;
@@ -126,6 +150,7 @@ const PetWhen = (() => {
       if (!offset) day.min = choice.dataset.day;
       choice.append(el("span"));
       choice.onclick = () => {
+        if (staleDay()) return;
         day.value = choice.dataset.day;
         day.oninput();
         if (!clock.value) clock.focus();
@@ -134,6 +159,7 @@ const PetWhen = (() => {
     }
     validate();
     save.onclick = async () => {
+      if (!clearing && staleDay()) return;
       const due_at = validate();
       if (save.disabled || saving.has(item.id)) return;
       saving.add(item.id);

@@ -2,6 +2,96 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const openPet = require("./browser-helper");
 
+// Keep both real endpoints and persistence. Only the test server reads the browser's clock.
+const clockServer = `
+from contextvars import ContextVar
+from datetime import datetime
+import uvicorn
+from app.main import app, rules, engine
+
+stamp = ContextVar("stamp", default=None)
+class Clock(datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return cls.fromtimestamp(float(stamp.get()) / 1000, tz) if stamp.get() else super().now(tz)
+
+@app.middleware("http")
+async def clock(request, call_next):
+    stamp.set(request.headers.get("x-test-time"))
+    return await call_next(request)
+
+engine.datetime = rules.datetime = Clock
+uvicorn.run(app, port=0)
+`;
+
+test("跨午夜修正预览，恢复焦点后按发送时刻仅保存一次", async t => {
+  const {page, url, errors} = await openPet(t, ["-c", clockServer]);
+  page.setDefaultTimeout(5000);
+  await page.clock.install({time:new Date(2027, 0, 1, 23, 59, 50)});
+  await page.clock.pauseAt(new Date(2027, 0, 1, 23, 59, 58));
+  await page.addInitScript(() => {
+    const send = window.fetch;
+    window.fetch = (url, options = {}) => {
+      const headers = new Headers(options.headers);
+      headers.set("x-test-time", Date.now());
+      return send(url, {...options, headers});
+    };
+  });
+  let previews = 0, saves = 0;
+  page.on("request", req => {
+    if (req.url().endsWith("/preview-time")) previews++;
+    if (req.url() === url + "/api/entries" && req.method() === "POST") saves++;
+  });
+  await page.goto(url);
+  const text = "明天早上8点交周报";
+  const field = page.locator("#feedText"), hint = page.locator(".when-hint");
+  await field.fill(text);
+  await page.clock.runFor(400);
+  await hint.filter({hasText:"2027-01-02 08:00"}).waitFor();
+  await page.clock.runFor(3600);
+  await hint.filter({hasText:"2027-01-03 08:00"}).waitFor();
+  assert.equal(await field.inputValue(), text);
+  assert.equal(previews, 2);
+  const response = page.waitForResponse(r => r.url() === url + "/api/entries" && r.request().method() === "POST");
+  await field.press("Enter");
+  const saved = await (await response).json();
+  assert.equal(saved.due_at, "2027-01-03T08:00:00");
+  assert.equal(saved.raw_text, text);
+  await page.locator("#feedInfo").filter({hasText:"2027-01-03 08:00"}).waitFor();
+  await page.waitForSelector("#feedSubmit:enabled");
+  assert.equal(saves, 1);
+  assert.equal(await field.inputValue(), "");
+  await page.clock.fastForward(120000);
+  assert.equal(previews, 2);
+
+  await field.fill(text);
+  await page.clock.runFor(400);
+  await hint.filter({hasText:"2027-01-03 08:00"}).waitFor();
+  await page.focus("#feedSubmit");
+  await page.clock.setSystemTime(new Date(2027, 0, 3, 10));
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  assert.ok(await hint.isHidden());
+  await field.focus();
+  await page.clock.runFor(400);
+  await hint.filter({hasText:"2027-01-04 08:00"}).waitFor();
+  assert.equal(previews, 4);
+  assert.equal(await field.inputValue(), text);
+
+  await page.click("[data-view=entries]");
+  await page.locator("#entryList [data-entry]").first().click();
+  await page.click(".when-trigger");
+  const tomorrow = page.locator(".when-choices button").nth(1);
+  await tomorrow.click();
+  await page.clock.setSystemTime(new Date(2027, 0, 4, 1));
+  await page.click(".when-actions .primary");
+  assert.match(await page.innerText(".when-status"), /日期已更新/);
+  assert.equal(await tomorrow.getAttribute("data-day"), "2027-01-05");
+  const {items} = await (await page.request.get(url + "/api/entries")).json();
+  assert.equal(items.length, 1);
+  assert.equal(items[0].due_at, saved.due_at);
+  assert.deepEqual(errors, []);
+});
+
 test("本地提示不干扰组词、链接、长文本，忽略迟到响应和失败", async t => {
   const {page, url, errors} = await openPet(t);
   page.setDefaultTimeout(4500);
