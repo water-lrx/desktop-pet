@@ -631,7 +631,7 @@ button:disabled { cursor: default; opacity: .6; }
 #modelMessage.warn { color: #ad2d24; }
 
 /* Shared line icons inherit the control color, including high contrast mode. */
-:is(.search-field, .feed-bar label, #voiceBtn, #feedSubmit, [data-view="calendar"], [data-view="entries"], [data-view="board"], .model-link, #desktopHide, #desktopExit, #desktopExpand, #desktopFull, #skinOpen, #updateOpen, #dataOpen)::before {
+:where(.search-field, .feed-bar label, #voiceBtn, #feedSubmit, [data-view="calendar"], [data-view="entries"], [data-view="board"], .model-link, #desktopHide, #desktopExit, #desktopExpand, #desktopFull, #skinOpen, #updateOpen, #dataOpen)::before {
   content: ""; display: inline-block; width: 17px; height: 17px; margin-right: 6px;
   vertical-align: -3px; background: currentColor; mask: var(--icon) center / contain no-repeat;
 }

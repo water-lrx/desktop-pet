@@ -1080,7 +1080,27 @@ document.addEventListener("change", event => {
 });
 
 document.addEventListener("keydown", (event) => {
-  if (event.isComposing || event.keyCode === 229) return;
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || document.querySelector("dialog[open]")) return;
+  if (event.key === "Tab" && detailId !== null) {
+    // The desktop title bar is outside the inert app. Keep both Tab directions in the dialog.
+    const controls = [...$("detailModal").querySelectorAll("button, input, select, textarea, summary, a[href], [tabindex]")]
+      .filter(node => node.tabIndex >= 0 && !node.matches(":disabled") && node.getClientRects().length);
+    const first = controls[0], last = controls[controls.length - 1];
+    if (!controls.includes(event.target) || event.target === (event.shiftKey ? first : last)) {
+      event.preventDefault();
+      (event.shiftKey ? last : first)?.focus();
+    }
+    return;
+  }
+  if (event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && event.key.toLowerCase() === "f" &&
+      detailId === null && $("viewSwitch").getClientRects().length &&
+      !event.target.isContentEditable && !event.target.closest("input, textarea, select")) {
+    event.preventDefault();
+    switchView("entries");
+    $("entrySearch").select();
+    $("entrySearch").scrollIntoView({ block: "nearest" });
+    return;
+  }
   if (event.key === "Escape" && detailId !== null) {
     event.preventDefault();
     if ($("editCancel") && !$("detailModal").hidden) openDetail(detailId);

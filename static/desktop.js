@@ -29,6 +29,7 @@
     back.textContent = mode === "full" ? "返回桌宠" : "收起";
     window.scrollTo(0, 0);
     if (mode === "quick") document.getElementById("feedText").focus({ preventScroll: true });
+    if (mode === "full") document.querySelector("#viewSwitch .active").focus({ preventScroll: true });
     const size = sizes[next];
     pending = pending.catch(console.error).then(() => window.pywebview?.api.resize(...size));
     return pending;

@@ -41,3 +41,23 @@ body[data-desktop="pet"] { background: transparent; overflow: hidden; user-selec
   .desktop-controls .btn { padding-inline: 6px; }
   #desktopTitle { min-width: 0; overflow: hidden; }
 }
+
+@media (max-width: 315px), (max-height: 360px) {
+  [data-desktop="quick"] .app { padding: 48px 6px 6px; }
+  [data-desktop="quick"] .left { padding: 9px; }
+  [data-desktop="quick"] .feed-heading { font-size: 15px; gap: 6px; }
+  [data-desktop="quick"] .feed-heading .pet-img { width: 38px; height: 46px; }
+  [data-desktop="quick"] #feedText { height: 72px; padding: 9px; }
+  [data-desktop="quick"] .feed-bar { margin-top: 6px; }
+  [data-desktop="quick"] .feed-info { margin-top: 4px; }
+  [data-desktop="quick"] .pomodoro { margin-top: 6px; }
+}
+@media (max-width: 270px) {
+  .desktop-controls .btn { padding-inline: 4px; }
+  [data-desktop="quick"] .pomodoro svg { display: none; }
+}
+@media (max-height: 310px) {
+  [data-desktop="quick"] .feed-heading { display: none; }
+  [data-desktop="quick"] #feedText { height: 56px; padding-block: 3px; }
+  [data-desktop="quick"] .feed-info { font-size: 12px; }
+}
