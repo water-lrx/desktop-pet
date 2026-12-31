@@ -3,6 +3,7 @@ import hashlib
 import json
 import sqlite3
 import tempfile
+from collections import Counter
 from contextlib import closing
 from datetime import datetime
 from pathlib import Path
@@ -148,19 +149,35 @@ def plan(local, source, replace):
     def content(row):
         return tuple(row[k] for k in COLUMNS if k != "id")
 
-    known = {content(r) for r in existing}
-    origins = {identity(r) for r in existing}
-    keys = {r["request"] for r in existing if "request" in r}
-    pending = []
+    # Two submissions may have identical content and timestamps (second precision).
+    # Match stable request IDs first. Legacy rows without IDs match one for one.
+    known = Counter(content(r) for r in existing if "request" not in r)
+    origins = Counter(identity(r) for r in existing if "request" not in r)
+    keys = {r["request"]: r for r in existing if "request" in r}
+    add_ids = set()
+    unmatched = []
     duplicates = conflicts = 0
     for row in source["entries"]:
-        if content(row) in known:
+        if "request" in row:
+            previous = keys.get(row["request"])
+            if previous is None:
+                add_ids.add(row["id"])
+            elif content(previous) == content(row):
+                duplicates += 1
+            else:
+                conflicts += 1
+        elif known[content(row)]:
             duplicates += 1
-        elif row.get("request") in keys or identity(row) in origins:
+            known[content(row)] -= 1
+            origins[identity(row)] -= 1
+        else:
+            unmatched.append(row)
+    for row in unmatched:
+        if origins[identity(row)]:
+            origins[identity(row)] -= 1
             conflicts += 1
         else:
-            pending.append(row)
-            known.add(content(row))
+            add_ids.add(row["id"])
     changes = {}
     for key in ("skin", "clock"):
         if local[key] != source[key] and local[key] and source[key]:
@@ -168,6 +185,7 @@ def plan(local, source, replace):
         if replace or (local[key] is None and source[key] is not None):
             changes[key] = source[key]
     rows = source["entries"]
+    pending = [r for r in rows if r["id"] in add_ids]
     summary = dict(total=len(rows), current=len(existing), added=len(pending),
                    duplicates=duplicates, conflicts=conflicts,
                    history=sum(r["status"] in ("done", "archived") for r in rows),

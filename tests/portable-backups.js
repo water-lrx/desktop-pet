@@ -212,6 +212,7 @@ async function launch(iteration) {
     await page.waitForFunction(() => document.querySelector("#dataPath").textContent.length > 0);
     assert.equal(await page.textContent("#dataPath"), folder);
     assert.ok(await page.isVisible("#dataChoose"));
+    await page.click("#dataPolicy summary");
     if (!iteration) {
       await page.fill("#dataTime", "19:45");
       await page.fill("#dataKeep", "7");

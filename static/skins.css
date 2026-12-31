@@ -53,4 +53,21 @@
 #dataMessage { color: #95490f; margin-top: 8px; }
 #dataDialog[aria-busy] { cursor: progress; }
 #dataDialog button:disabled { opacity: .6; }
-#dataError { color: #ad2d24; }
+#dataDialog #dataSummary { background: #fff2df; border-color: #f1d6b2; }
+#dataHealth { font-size: 17px; color: #86420c; }
+#dataVerified, #reviewText { white-space: pre-line; line-height: 1.65; }
+#dataDialog #dataError, #dataDialog #dataWarning, #dataDialog #dataMessage.failed {
+  color: #942d1b; background: #ffebe3; padding: 8px 10px; border-radius: 8px; margin-bottom: 0;
+}
+#dataDialog #dataError:empty, #dataDialog #dataMessage:empty { display: none; }
+#dataDialog details { padding: 10px 4px; border-top: 1px solid var(--line); }
+#dataDialog summary { cursor: pointer; font-weight: 600; }
+#dataDialog details[open] summary { margin-bottom: 10px; }
+#dataNext, #dataPath { font-size: 13px; color: #745a46; font-weight: 400; }
+#dataPath { margin-top: 6px; }
+#dataNext { margin-left: 10px; }
+#dataDialog input { accent-color: var(--accent); }
+@media (max-width: 480px) {
+  #dataDialog { padding: 12px; }
+  #dataList { flex-basis: 100%; max-width: 100%; }
+}

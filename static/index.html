@@ -151,24 +151,38 @@
 </dialog>
 <dialog id="dataDialog" aria-labelledby="dataTitle">
   <header><h2 id="dataTitle">数据管理</h2><button class="btn" id="dataClose">关闭</button></header>
-  <p>规划与任务、历史、日程、番茄钟、形象及附件登记和已提取的文本。原始文件未保存。仅限本机，不含密钥、.env、缓存及本机备份策略。</p>
-  <div class="dataRow">
-    <button class="btn" id="dataExport">导出数据</button>
-    <button class="btn" id="dataImport">导入文件</button>
-    <input type="file" hidden id="dataFile" accept=".petdata,.db,.sqlite,.sqlite3">
-    <button class="btn primary" id="dataManual">立即备份</button>
-  </div>
+  <section id="dataSummary">
+    <div class="dataRow">
+      <strong id="dataHealth"></strong>
+      <button class="btn primary" id="dataManual">立即备份</button>
+    </div>
+    <div id="dataVerified"></div>
+    <p id="dataError" role="alert"></p>
+  </section>
   <div role="status" id="dataMessage"></div>
+  <section>
+    <strong>从备份恢复</strong>
+    <p>先预览再替换，操作前会自动生成一份保护备份。</p>
+    <div class="dataRow"><select id="dataList" aria-label="本地备份"></select><button class="btn" id="dataRestore">恢复预览</button></div>
+  </section>
   <section id="dataReview" hidden>
     <strong id="reviewTitle"></strong><p id="reviewText"></p>
+    <p id="dataWarning" hidden><label><input type="checkbox" id="dataConfirm"> <span id="dataRisk"></span></label></p>
     <div class="dataRow"><button class="btn" id="dataCancel">取消</button><button class="btn primary" id="dataApply"></button></div>
   </section>
   <section>
+    <div class="dataRow">
+      <strong>迁移数据</strong>
+      <button class="btn" id="dataExport">导出数据</button>
+      <button class="btn" id="dataImport">导入文件</button>
+      <input type="file" hidden id="dataFile" accept=".petdata,.db,.sqlite,.sqlite3">
+    </div>
+    <p>导入只合并新记录，保留本地修改。明文文件请妥善保管。</p>
     <div class="dataRow"><strong>备份与导出位置</strong><button class="btn" id="dataFolder">打开目录</button><button class="btn" id="dataChoose">更改位置</button></div>
-    <p id="dataPath"></p>
-    <div class="dataRow"><select id="dataList" aria-label="本地备份"></select><button class="btn" id="dataRestore">恢复预览</button></div>
+    <div id="dataPath"></div>
   </section>
-  <section>
+  <details id="dataPolicy">
+    <summary>自动备份设置 <span id="dataNext"></span></summary>
     <div class="dataRow">
       <label><input type="checkbox" id="dataEnabled"> 每日自动备份</label>
       <input type="time" id="dataTime" aria-label="每日时间">
@@ -176,10 +190,13 @@
       <button class="btn" id="dataSave">保存设置</button>
     </div>
     <p id="dataSchedule"></p>
-    <small>仅在应用运行时执行，错过后下次启动补做。仅清理本应用登记的定时备份。</small>
-  </section>
-  <p id="dataError" role="alert"></p>
-  <small>导入支持 .petdata 或已关闭的旧版 pet.db，最大 32 MiB。文件为明文，请妥善保管。</small>
+    <small>仅在应用运行时执行，错过后下次启动补做。仅清理本应用登记的定时备份，必要时额外保留最后一份含记录的定时备份。</small>
+  </details>
+  <details>
+    <summary>备份包含哪些数据？</summary>
+    <p>包含规划与任务、历史、日程、番茄钟、形象、附件登记及已提取的文本。不含原始文件、密钥、.env、缓存和备份策略。仅在本机处理。</p>
+    <small>支持导入可信的 .petdata 或已关闭的旧版 pet.db，最大 32 MiB。更改位置不会移动旧备份，切回原目录即可查看。</small>
+  </details>
 </dialog>
 <dialog id="modelDialog" aria-labelledby="modelHeading">
   <header><h2 id="modelHeading">模型设置</h2><button class="btn" id="modelClose">关闭</button></header>
