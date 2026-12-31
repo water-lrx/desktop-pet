@@ -14,5 +14,25 @@
   "shinchan": {
     "name": "蜡笔小新",
     "sha256": "baa1b1fbb3186fbe74262552e39fc5c35ecd0f4b24429bff5d4f2e7a85439daf"
+  },
+  "capybara": {
+    "name": "顶橘水豚",
+    "sha256": "740d23c83ed565652c3befcc54d49006d9480fee35274193a2cf020b53a39e4a"
+  },
+  "opossum": {
+    "name": "背手负鼠",
+    "sha256": "1db4fa8b1a52307d4d11192ee06e3d3d881db4016fe793c04ddf55db19e1b1af"
+  },
+  "gull": {
+    "name": "薯条海鸥",
+    "sha256": "a9cbaa877668d53f835fd2c473a9a756989dc021f8b0872da9411000d6a27c66"
+  },
+  "shiba": {
+    "name": "打工柴",
+    "sha256": "66dcbeb122a98a60c9aa7fa60bff7a3144d70a134d1a460a5b28522e84665352"
+  },
+  "penguin": {
+    "name": "品茶企鹅",
+    "sha256": "93ca7623559d4b795705f2250164269647d4cd62d08747cb448ed1092da4b770"
   }
 }

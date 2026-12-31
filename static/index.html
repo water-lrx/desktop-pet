@@ -170,8 +170,15 @@
   </div>
 </div>
 <dialog id="skinShop" aria-labelledby="skinHeading">
-  <header><h2 id="skinHeading">换形象</h2><button class="btn" id="skinClose">关闭</button></header>
-  <div id="skinList"></div>
+  <header><h2 id="skinHeading">换形象</h2><span id="skinCurrent"></span>
+    <div id="skinPoses" role="radiogroup" aria-label="预览动作">
+      <label><input type="radio" name="skinPose" value="idle" checked><span>待机</span></label>
+      <label><input type="radio" name="skinPose" value="question"><span>思考</span></label>
+      <label><input type="radio" name="skinPose" value="remind"><span>提醒</span></label>
+    </div>
+    <button class="btn" id="skinClose">关闭</button>
+  </header>
+  <div id="skinList" role="region" aria-label="可选形象" tabindex="0"></div>
   <div id="skinMessage" role="status"></div>
 </dialog>
 <dialog id="updateDialog" aria-labelledby="updateHeading">

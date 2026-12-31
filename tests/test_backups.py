@@ -17,10 +17,11 @@ def entry(text="测试"):
                           source_ref="note.txt", attachment="1 KB", due_at="2027-01-01T12:00:00"))
 
 
-def test_roundtrip(client, tmp_path, monkeypatch):
+@pytest.mark.parametrize("skin", ["mist", "penguin"])
+def test_roundtrip(client, tmp_path, monkeypatch, skin):
     entry()
-    skins.install("mist", (skins.STATIC / "skins/mist.zip").read_bytes())
-    skins.select("mist")
+    skins.install(skin, (skins.STATIC / f"skins/{skin}.zip").read_bytes())
+    skins.select(skin)
     clock = b'{"phase":"rest","status":"paused","remaining":123}'
     assert call(client, "clock", clock).is_success
     folder = Path(call(client, "status").json()["directory"])
@@ -29,7 +30,7 @@ def test_roundtrip(client, tmp_path, monkeypatch):
     preview = call(client, "preview", raw).json()
     assert preview["history"] == preview["calendar"] == preview["attachments"] == preview["added"] == 1
     assert call(client, "apply", raw, token=preview["token"]).is_success
-    assert skins.current() == "mist" and call(client, "clock").json()["clock"] == json.loads(clock)
+    assert skins.current() == skin and call(client, "clock").json()["clock"] == json.loads(clock)
     again = call(client, "preview", raw).json()
     assert again["duplicates"] == 1 and again["added"] == 0
     assert call(client, "apply", raw, token=again["token"]).is_success

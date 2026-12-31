@@ -127,7 +127,7 @@
     const effect = name ? "将用备份中的 " + p.total + " 条记录替换本地 " + p.current + " 条记录，并恢复形象和番茄状态。" :
       "仅新增 " + p.added + " 条，保留本地设置。跳过重复 " + p.duplicates + " 条、冲突 " + p.conflicts + " 项（含设置）。";
     $("reviewText").textContent = effect + "\n共 " + p.total + " 条，其中已完成和已归档共 " + p.history + " 条、日程 " + p.calendar +
-      "、附件 " + p.attachments + "。形象 " + (p.skin || "默认") + "（已下载 " + p.packages + "），番茄钟" +
+      "、附件 " + p.attachments + "。形象 " + window.skinName(p.skin) + "（已下载 " + p.packages + "），番茄钟" +
       (p.clock ? "有记录" : "无记录") + "。操作前会自动备份。";
     $("dataApply").textContent = empty ? "清空 " + p.current + " 条并恢复" : name ? "确认替换并恢复" : "确认安全合并";
     review.hidden = false;
