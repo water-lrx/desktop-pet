@@ -4,10 +4,10 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 
-from app import backups, calendar_view, db, engine, llm, model_settings, skins, version
+from app import backups, calendar_view, db, engine, llm, model_settings, rules, skins, version
 from app.models import EntryIn, EntryPatch
 from app.rules import QUADRANT_ACTION, QUADRANT_LABEL, quadrant_of
 
@@ -54,6 +54,16 @@ def local_feed(request: Request):
             or request.headers.get("sec-fetch-site", "same-origin") != "same-origin"
             or token and request.headers.get("x-pet-session") != token):
         raise HTTPException(403, "仅允许本机应用喂食")
+
+
+@app.post("/api/entries/preview-time", dependencies=[Depends(local_feed)])
+def preview_time(payload: EntryIn, response: Response) -> Dict[str, Optional[str]]:
+    # Only the pure rules path: even a recognized date can belong to a needs_info entry.
+    response.headers["Cache-Control"] = "no-store"
+    text = payload.text.strip()
+    if payload.source_type != "text" or not text or len(payload.text) > 300:
+        return {"due_at": None}
+    return {"due_at": rules.classify(text)["due_at"]}
 
 
 @app.post("/api/entries", dependencies=[Depends(local_feed)])

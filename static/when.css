@@ -1,0 +1,66 @@
+.when-hint:not(:empty), .when-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  background: #fff0df;
+  color: #783811;
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.when-hint:empty { display: none; }
+[data-desktop="quick"] .when-hint:not(:empty) { padding-block: 2px; margin-top: 4px; }
+.when-hint::before, .when-trigger::before {
+  content: "";
+  width: 12px;
+  height: 11px;
+  border: 1.5px solid currentColor;
+  border-top-width: 4px;
+  border-radius: 3px;
+}
+.when-row { margin: 4px 0; color: #33281e; }
+.when-row:has(.when-panel[hidden]) { display: inline-block; margin-right: 8px; vertical-align: middle; }
+.when-row + .edit-entry { margin: 6px 0 0; vertical-align: middle; }
+.when-row:has(.when-panel:not([hidden])) + .edit-entry { display: none; }
+.when-row button { cursor: pointer; font: inherit; }
+.when-row button:disabled { opacity: .55; cursor: default; }
+.when-row .when-trigger { border: 1px solid #efccab; font-weight: 600; }
+.when-trigger span { color: #98410a; font-size: 13px; }
+.when-panel {
+  margin: 8px 0;
+  padding: 12px;
+  background: #fffbf6;
+  border: 1px solid #eadbc9;
+  border-radius: 14px;
+  font-size: 14px;
+}
+.when-choices, .when-custom { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0,1fr)); }
+.when-custom { grid-template-columns: 3fr 2fr; margin-top: 10px; }
+.when-choices button, .when-custom input {
+  background: white;
+  border: 1px solid #ded2c5;
+  border-radius: 9px;
+  padding: 7px 4px;
+  color: inherit;
+  font: inherit;
+  min-width: 0;
+}
+.when-choices button span { display: block; font-size: 12px; margin-top: 3px; }
+.when-choices button[aria-pressed=true], .when-choices button:enabled:hover, .when-trigger:hover {
+  background: #ffe8d0;
+  border-color: #c26123;
+  color: #773309;
+}
+.when-status { margin: 10px 0; font-weight: 600; }
+.when-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.when-actions .btn.primary { margin-left: 0; }
+.when-clear { margin-right: auto; color: #814024; border: none; background: none; }
+.when-row :focus-visible { outline: 2px solid #9d450c; outline-offset: 2px; }
+@media (max-width: 450px) {
+  .when-panel { padding: 8px; }
+  .when-custom { grid-template-columns: 1fr; }
+  .when-actions button { padding: 6px; font-size: 13px; }
+}
