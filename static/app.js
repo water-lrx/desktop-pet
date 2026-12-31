@@ -76,10 +76,17 @@ function el(tag, cls, text) {
 
 function setInfo(text, warn) {
   delete feedInfo.dataset.savedId;
+  delete feedInfo.dataset.savedAt;
   feedInfo.textContent = text;
   feedInfo.classList.toggle("shortcut", text.startsWith("Enter "));
   feedInfo.classList.toggle("saved", !warn && text.startsWith("已保存"));
   feedInfo.classList.toggle("warn", !!warn);
+}
+
+function clearSavedInfo(id) {
+  if (id != null && feedInfo.dataset.savedId === String(id)) {
+    setInfo("Enter 发送 · Shift+Enter 换行 · 支持拖入");
+  }
 }
 
 function fmtSize(bytes) {
@@ -114,7 +121,11 @@ async function request(method, url, body, fetchOptions = {}) {
     }
     throw Object.assign(new Error(detail), {status: resp.status});
   }
-  return resp.json();
+  const result = await resp.json();
+  // Invalidate the receipt even if the subsequent board refresh fails.
+  if (method === "PATCH") clearSavedInfo(result.id);
+  if (method === "DELETE") clearSavedInfo(result.deleted);
+  return result;
 }
 
 /* ---------- 喂食 ---------- */
@@ -284,6 +295,7 @@ async function submitFeed(event) {
       setInfo("已保存 · " + fmtDue(item.due_at) + (item.quadrant ? " · " + item.quadrant : ""));
     }
     feedInfo.dataset.savedId = item.id;
+    feedInfo.dataset.savedAt = item.updated_at;
     await refreshAfterFeed();
   } catch (err) {
     setInfo("发送失败，草稿已保留 · " + err.message, true);
@@ -1109,6 +1121,10 @@ async function refresh() {
   ]);
   if (version !== refreshVersion) return;
   entries = list.items;
+  const {savedId, savedAt} = feedInfo.dataset;
+  if (savedId && !entries.some(row => String(row.id) === savedId && row.updated_at === savedAt)) {
+    clearSavedInfo(savedId);
+  }
   renderCalendar(cal);
   const preview = renderAgenda();
   updatePet(board);
@@ -1250,7 +1266,6 @@ async function changeEntry(target, changes, confirmed = null) {
     const guarded = settling || confirmed ? { ...changes, expected_status: item.status, expected_updated_at: item.updated_at } : changes;
     const updated = await request(changes ? "PATCH" : "DELETE", "/api/entries/" + id, guarded);
     if (!changes && updated.deleted !== id) throw new Error("无法确认删除结果，请刷新核对。");
-    if (!changes && feedInfo.dataset.savedId === String(id)) setInfo("Enter 发送 · Shift+Enter 换行 · 支持拖入");
     if (!changes || changes.answer) answerDrafts.delete(id);
     if (detailId === id && !changes?.quadrant) closeDetail();
     const label = changes?.expected_status ? "已撤销" : !changes ? "已删除" : changes.quadrant ? "已移至 " + changes.quadrant :

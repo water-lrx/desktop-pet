@@ -52,6 +52,7 @@ test("备份校验、空库保护、按保护快照回退和损坏提示", { tim
   assert.match(await page.textContent("#reviewText"), /已完成和已归档共 0 条/);
   await click("dataApply");
   assert.match(await page.textContent("#dataMessage"), /已合并 0/);
+  assert.ok(await page.getAttribute("#feedInfo", "data-saved-id"));
   await page.selectOption("#dataList", empty);
   await click("dataRestore");
   assert.ok(await page.isDisabled("#dataApply"));
@@ -60,6 +61,7 @@ test("备份校验、空库保护、按保护快照回退和损坏提示", { tim
   await page.check("#dataConfirm");
   await click("dataApply");
   assert.match(await page.textContent("#dataMessage"), /已恢复 0/);
+  assert.equal(await page.getAttribute("#feedInfo", "data-saved-id"), null);
   assert.match(await page.inputValue("#dataList"), /^protect-/);
   assert.equal(await page.locator("#entryList .card, #calGrid .cal-chip, #board .task-title").count(), 0);
   await click("dataRestore");

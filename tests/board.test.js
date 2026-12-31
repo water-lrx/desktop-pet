@@ -77,7 +77,10 @@ test("快捷喂食保留草稿，输入法与丢失响应后的重试", async t 
   await page.waitForSelector("#feedSubmit:enabled");
   assert.deepEqual(sent[0], sent[1]);
   assert.equal(await input.inputValue(), "");
-  assert.equal((await (await page.request.get(url + "/api/entries")).json()).count, 1);
+  const list = await (await page.request.get(url + "/api/entries")).json();
+  assert.equal(list.count, 1);
+  assert.equal(await page.getAttribute("#feedInfo", "data-saved-id"), String(list.items[0].id));
+  assert.equal(await page.getAttribute("#feedInfo", "data-saved-at"), list.items[0].updated_at);
   assert.deepEqual(errors, []);
 });
 

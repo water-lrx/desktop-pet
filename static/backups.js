@@ -145,6 +145,7 @@
   bind("dataRestore", () => preview(null, list.value));
   bind("dataApply", async () => {
     const {file, query, token, empty} = pending;
+    const savedId = feedInfo.dataset.savedId;
     cancel();
     let result;
     try {
@@ -154,6 +155,7 @@
       await reload().catch(() => {});
       throw error;
     }
+    if (!file) clearSavedInfo(savedId);
     const updated = await Promise.allSettled([reload(), refresh(), window.loadClock(true), window.reloadSkins(), window.pywebview?.api?.refresh_skin()]);
     if (updated[0].status === "fulfilled") list.value = result.protection;
     message.textContent = (file ? "已合并 " + result.added + " 条" : "已恢复 " + result.total + " 条") +

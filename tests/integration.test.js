@@ -104,3 +104,63 @@ test("两种快捷尺寸的预览不移动发送键，附件队列与拒绝重�
   await page.waitForSelector("#feedInfo.saved");
   assert.deepEqual(errors,[]);
 });
+
+test("快捷保存回执只随对应版本失效，改期提示超时后重开不再显示旧日期", async t => {
+  const {page, url, errors} = await openPet(t);
+  page.setDefaultTimeout(5500);
+  await page.setViewportSize({width:372, height:428});
+  await page.goto(url + "/?desktop=1");
+  const quick = () => page.evaluate(() => dispatchEvent(new Event("pet-open")));
+  await quick();
+  const send = async text => {
+    await page.fill("#feedText", text);
+    await page.press("#feedText", "Enter");
+    await page.waitForSelector("#feedInfo.saved");
+    await page.waitForSelector("#feedSubmit:enabled");
+    return page.getAttribute("#feedInfo", "data-saved-id");
+  };
+  const cleared = async () => {
+    await page.waitForSelector("#feedInfo.shortcut");
+    assert.equal(await page.getAttribute("#feedInfo","data-saved-id"), null);
+    assert.match(await page.innerText("#feedInfo"), /Enter 发送/);
+  };
+  const first = await send("今天下午三点提交合成周报");
+  assert.match(await page.innerText("#feedInfo"), /15:00/);
+  await page.click("#desktopFull");
+  await page.setViewportSize({width:1120,height:820});
+  await page.click("#agenda .task-title");
+  await page.click(".when-trigger");
+  await page.locator(".when-choices button").last().click();
+  await page.click(".when-actions .primary");
+  await page.locator("#actionMessage").filter({hasText:"已改到"}).waitFor();
+  await page.waitForFunction(() => !document.querySelector("#actionMessage").textContent, null, {timeout:9000});
+  await page.click("#desktopExpand");
+  await page.setViewportSize({width:372,height:428});
+  await quick();
+  await cleared();
+  const second = await send("明天上午十点开会");
+  assert.notEqual(first, second);
+  const patch = async (id, quadrant) => {
+    const r = await page.request.patch(url + "/api/entries/" + id, {data:{quadrant}});
+    assert.ok(r.ok());
+    await page.evaluate(() => refresh());
+  };
+  await patch(first, "Q4");
+  assert.equal(await page.getAttribute("#feedInfo","data-saved-id"), second);
+  assert.match(await page.innerText("#feedInfo"), /10:00/);
+  await patch(second, "Q2");
+  await cleared();
+  await send("嗯嗯");
+  await page.click("#petAsk");
+  await page.setViewportSize({width:1120, height:820});
+  await page.fill("#questionsList input", "明天九点开会");
+  await page.click("#questionsList [data-act=answer]");
+  await cleared();
+  const third = await send("明天下午三点整理文档");
+  await page.click("#agenda .task-title[data-entry='" + third + "']");
+  await page.click(".when-trigger");
+  await page.click(".when-clear");
+  await page.click(".when-actions .primary");
+  await cleared();
+  assert.deepEqual(errors, []);
+});
