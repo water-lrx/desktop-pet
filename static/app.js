@@ -95,8 +95,8 @@ function isPending(item) {
   return PENDING_STATUS.indexOf(item.status) !== -1;
 }
 
-async function request(method, url, body) {
-  const options = { method, headers: { "Content-Type": "application/json" } };
+async function request(method, url, body, fetchOptions = {}) {
+  const options = { ...fetchOptions, method, headers: { "Content-Type": "application/json" } };
   if (window.pywebview?.api?.model_control && url.startsWith("/api/entries") && method !== "GET") {
     options.headers["X-Pet-Session"] = await window.pywebview.api.model_control("session", {});
   }
@@ -118,6 +118,7 @@ async function request(method, url, body) {
 /* ---------- 喂食 ---------- */
 
 function updateQueue() {
+  PetWhen.preview();
   const count = state => queue.filter(row => row.state === state).length;
   const waiting = count("ready") + count("reading");
   $("fileQueue").hidden = !queue.length;
@@ -346,7 +347,7 @@ function renderCard(item, questionOnly = false) {
     card.appendChild(el("h3", "card-title", item.title));
     const edit = el("button", "btn edit-entry", "编辑标题和时间");
     edit.onclick = () => editDetail(item);
-    card.append(line("时间", fmtDue(item.due_at) || "待定"), edit);
+    card.append(PetWhen.row(item), edit);
   }
   if (item.status === "needs_info" && item.question) {
     const question = el("div", "card-question", item.question);
@@ -1067,7 +1068,8 @@ async function refresh() {
   if (first) questions.append(renderCard(first, true));
   renderEntries();
   if (detailId !== null) {
-    if ($("editTitle")) return;
+    const picker = document.querySelector(".when-panel:not([hidden])");
+    if ($("editTitle") || (picker && picker.dataset.updated === findItem(detailId)?.updated_at)) return;
     if (findItem(detailId)) openDetail(detailId);
     else closeDetail();
   }
@@ -1313,7 +1315,10 @@ if (SpeechRecognition) {
   recognition.onresult = (event) => {
     const last = event.results[event.results.length - 1];
     const spoken = last && last[0] ? last[0].transcript : "";
-    if (spoken) feedText.value = (feedText.value ? feedText.value + " " : "") + spoken;
+    if (spoken) {
+      feedText.value = (feedText.value ? feedText.value + " " : "") + spoken;
+      PetWhen.preview();
+    }
   };
   recognition.onerror = (event) => setInfo("语音输入出错：" + event.error, true);
   recognition.onend = () => {
