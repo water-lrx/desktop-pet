@@ -495,11 +495,23 @@ body {
 #modelDialog label { display: block; font-weight: 600; margin-top: 12px; }
 #modelDialog small { color: var(--muted); font-weight: normal; }
 #modelDialog [hidden] { display: none; }
-#modelDiscover { width: 100%; }
+#modelDiscover { width: 100%; margin-bottom: 10px; }
 #modelMessage { overflow-wrap: anywhere; }
 #modelDialog select, #modelDialog input {
   display: block; width: 100%; border-radius: 9px; border: 1px solid var(--line);
   padding: 9px; margin: 6px 0; font: inherit; font-weight: normal; color: inherit;
+}
+#modelTarget { font-size: 13px; color: #86410a; overflow-wrap: anywhere; }
+@supports (appearance: base-select) {
+  #modelList, #modelList::picker(select) { appearance: base-select; }
+  #modelDialog #modelList { display: flex; align-items: center; justify-content: space-between; }
+  #modelList::picker(select) {
+    background: var(--panel); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 12px; padding: 6px; box-shadow: 0 8px 24px #46270e24;
+  }
+  #modelList optgroup { color: var(--muted); font-size: 13px; }
+  #modelList option { color: var(--ink); font-size: 14px; padding: 5px 10px; border-radius: 6px; }
+  #modelList option:is(:hover, :checked) { background: var(--accent-soft); }
 }
 #modelKey::-ms-reveal { display: none; }
 #modelDialog p { line-height: 1.6; }

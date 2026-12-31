@@ -135,3 +135,20 @@ def test_keep_existing_and_fail_chat(desktop, monkeypatch):
     assert result["selected"] == "custom"
     assert "对话测试失败" in result["error"] and "余额不足" in result["error"]
     assert mock.call_count == 2 and mock.call_args.args == (cfg, settings.PROBE)
+
+
+def test_missing_selection_never_probes_another_model(desktop, monkeypatch):
+    mock = Mock(return_value=([{"id": "deepseek-flash"}], None))
+    monkeypatch.setattr(llm, "complete", mock)
+    result = settings.control("discover", dict(base=settings.DEFAULT_BASE, model="custom", key="private-test"))
+    assert result["selected"] == "custom" and "未发起对话" in result["error"]
+    assert result["models"] == ["deepseek-flash"]
+    mock.assert_called_once_with(settings.Config(settings.DEFAULT_BASE, "", "private-test"))
+
+
+def test_no_implicit_prefix_change(desktop, monkeypatch):
+    mock = Mock(return_value=(None, llm.UNSUPPORTED))
+    monkeypatch.setattr(llm, "complete", mock)
+    result = settings.control("discover", dict(base="https://example.org", key="private-test"))
+    assert "不支持" in result["error"]
+    mock.assert_called_once_with(settings.Config("https://example.org", "", "private-test"))

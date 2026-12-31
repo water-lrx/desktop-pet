@@ -184,17 +184,36 @@
 <dialog id="modelDialog" aria-labelledby="modelHeading">
   <header><h2 id="modelHeading">模型设置</h2><button class="btn" id="modelClose">关闭</button></header>
   <p id="modelState"></p>
-  <label>服务地址 <small>DeepSeek 或 OpenAI 兼容接口</small>
-    <input id="modelBase" autocomplete="off" spellcheck="false">
+  <label>常用模型 <small>预设仅供选择，权限以实际测试为准</small>
+    <select id="modelList">
+      <optgroup label="深度求索 · DeepSeek" data-base="https://api.deepseek.com">
+        <option value="deepseek-flash">DeepSeek Flash · 快速版</option>
+        <option value="deepseek-v4-pro">DeepSeek V4 Pro · 专业版</option>
+      </optgroup>
+      <optgroup label="通义千问 · 阿里云百炼（北京）" data-base="https://dashscope.aliyuncs.com/compatible-mode/v1">
+        <option value="qwen-flash">通义千问 Flash · 轻量版</option>
+        <option value="qwen-plus">通义千问 Plus · 均衡版</option>
+      </optgroup>
+      <optgroup label="OpenAI" data-base="https://api.openai.com/v1">
+        <option value="gpt-5.4-mini">GPT-5.4 mini · 轻量版</option>
+        <option value="gpt-5.4">GPT-5.4 · 专业版</option>
+      </optgroup>
+      <optgroup label="智谱 AI" data-base="https://open.bigmodel.cn/api/paas/v4">
+        <option value="glm-4.7">智谱 GLM-4.7 · 通用对话</option>
+      </optgroup>
+      <optgroup id="modelImported" label="当前密钥导入 · 候选模型" hidden></optgroup>
+      <option value="">自定义 / 高级设置…</option>
+    </select>
   </label>
+  <div id="modelCustom" hidden>
+    <label>服务地址<input id="modelBase" autocomplete="off" spellcheck="false"></label>
+    <label>模型名<input id="modelName" placeholder="手填模型 ID 或留空导入" autocomplete="off" spellcheck="false"></label>
+  </div>
+  <div id="modelTarget"></div>
   <label>API 密钥<input id="modelKey" type="password" autocomplete="new-password" spellcheck="false"></label>
   <small id="modelHint"></small>
   <p>仅测试一个模型，发送「Reply OK」，可能收费。启用后，喂食内容、来源与补充回答会发给上方服务，请核对地址。</p>
   <button class="btn primary" id="modelDiscover">测试连接并导入模型</button>
-  <label>模型名 <small>自动选择，也可手填</small>
-    <select id="modelList" hidden></select>
-    <input id="modelName" placeholder="导入后自动填写" autocomplete="off" spellcheck="false">
-  </label>
   <div class="dataRow">
     <button class="btn" id="modelClear">清除本机配置</button>
     <button class="btn" id="modelTest">单独测试</button>

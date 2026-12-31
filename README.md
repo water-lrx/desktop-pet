@@ -103,9 +103,19 @@ python -m app
 
 默认是规则引擎，不需要任何配置。
 
-Windows v0.1.5 在「完整页面 → 模型设置」中填写服务地址和自己的密钥，点击「测试连接并导入模型」。
-仅点击时读取 /models，OpenAI 官方根地址自动使用 /v1，DeepSeek 可用根地址。自定义前缀保持原样。新地址根路径不支持列表时会尝试同源 /v1，已保存密钥不会自动改路径。
-优先保留列表内的当前选择或同址已保存模型，否则按名称优先 Flash、常用聊天和轻量模型。仅验证一个候选，列表不保证聊天权限。可下拉切换或手填后单独测试。
+Windows v0.1.6 在「完整页面 → 模型设置」先选常用模型，核对发送地址和模型 ID 后再输入对应服务的密钥。默认仍用本地规则，首次打开预选 DeepSeek Flash。选择只改变草稿，关闭即放弃。原有地址和模型都匹配时显示预设，其他配置保留在「自定义 / 高级设置」中。
+「测试连接并导入模型」读取 /models，候选加入同一个下拉框。列表不保证对话权限。已有选择不在列表时保留选择且不发起对话，可单独测试。自定义模式可手填模型名，留空时优先同址已保存模型，否则按名称优先 Flash、常用聊天和轻量模型。
+换地址清除待发密钥和候选。OpenAI 官方根地址自动使用 /v1，DeepSeek 可用根地址。其他服务需要 /v1 时请显式填写，不自动更换前缀重试。
+
+| 服务商与官方文档（2026-12-31 核对） | 服务根地址 | 模型 ID |
+| --- | --- | --- |
+| [DeepSeek](https://api-docs.deepseek.com/) | `https://api.deepseek.com` | `deepseek-flash`、`deepseek-v4-pro` |
+| [通义千问 · 百炼北京](https://help.aliyun.com/zh/model-studio/compatibility-of-openai-with-dashscope) | `https://dashscope.aliyuncs.com/compatible-mode/v1` | [qwen-flash](https://help.aliyun.com/zh/model-studio/qwen-flash)、[qwen-plus](https://help.aliyun.com/zh/model-studio/qwen-plus) |
+| [OpenAI](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) | `https://api.openai.com/v1` | [gpt-5.4-mini](https://developers.openai.com/api/docs/models/gpt-5.4-mini)、[gpt-5.4](https://developers.openai.com/api/docs/models/gpt-5.4) |
+| [智谱 AI](https://docs.bigmodel.cn/cn/guide/develop/openai/introduction) | `https://open.bigmodel.cn/api/paas/v4` | [glm-4.7](https://docs.bigmodel.cn/cn/guide/models/text/glm-4.7) |
+
+百炼使用仍可用的北京公共域名，需要北京地域密钥。其他地域或业务空间专属域名请用自定义模式。
+
 仅支持 OpenAI 兼容的聊天接口，地址末尾自动添加 /chat/completions。远程要求 HTTPS，本机回环可用 HTTP。
 对话测试可能收费，仅发送 Reply OK，不会保存或读取任务。「保存并启用」后，喂食文本、文件名、提取内容、来源和补充回答会发给所选服务，可能收费。
 密钥用当前 Windows 账户的 DPAPI 加密保存在 %LOCALAPPDATA%\DesktopPet\model.dpapi，所有本机桌面副本共用。
@@ -175,12 +185,12 @@ data/       SQLite 数据（已 gitignore）
 
 ```powershell
 python -m pip install -r requirements.txt "pyinstaller>=6.9"
-python tools/build_windows.py --version 0.1.5
+python tools/build_windows.py --version 0.1.6
 ```
 
 ### 从 v0.1.1 首次升级
 
-1. 从托盘退出旧版，备份整个旧目录。把 v0.1.5 解压到新的可写本地目录。
+1. 从托盘退出旧版，备份整个旧目录。把 v0.1.6 解压到新的可写本地目录。
 2. 把旧版 `_internal/data` 整个复制到新版 `_internal/data`，包括 SQLite 附属文件和 skins。如有 `_internal/.env`、自定义配置及其他个人文件，也按原相对路径复制。不要覆盖新版程序文件。若需保持快捷方式路径，可先把旧目录改名备份，再把新版目录改成原名。
 3. 双击根目录的 `DesktopPet.exe`，确认任务、日程和当前形象。不要直接启动 `runtime/DesktopPetApp.exe`。新版的 `_internal` 专供数据和设置使用，`runtime`、`launcher`、`.pet-update` 由程序管理，请勿在其中存放个人文件。
 

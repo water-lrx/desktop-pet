@@ -13,7 +13,7 @@ from app import envfile
 
 NAMES = ("PET_LLM_BASE_URL", "PET_LLM_MODEL", "PET_LLM_API_KEY")
 DEFAULT_BASE = "https://api.deepseek.com"
-DEFAULT_MODEL = ""
+DEFAULT_MODEL = "deepseek-flash"
 NON_CHAT = re.compile(
     r"(?:^|[^a-z0-9])(?:embed(?:ding)?s?|rerank(?:er)?|moderation|whisper|tts|stt|"
     r"transcribe|transcription|audio|realtime|images?|dall-e|sora|video|"
@@ -128,13 +128,9 @@ def rank(model):
     return (12 if costly else 10 if common else 11, name)
 
 
-def discover(cfg, preferred, allow_v1):
+def discover(cfg, preferred):
     from app import llm
     rows, error = llm.complete(cfg)
-    url = urlsplit(cfg.base)
-    if error == llm.UNSUPPORTED and allow_v1 and not url.path and url.hostname != "api.openai.com":
-        cfg = validate(cfg.base + "/v1", "", cfg.key, listing=True)
-        rows, error = llm.complete(cfg)
     if error:
         return dict(error=f"获取模型列表失败，{error}。可手填模型名后单独测试。")
     ids = set()
@@ -149,7 +145,10 @@ def discover(cfg, preferred, allow_v1):
     if not ids:
         return dict(error="列表获取成功，但没有可用的对话模型。可手填模型名后单独测试。")
     models = sorted(ids, key=rank)
-    selected = next((item for item in preferred if item in ids), models[0])
+    selected = next((item for item in preferred if item), models[0])
+    if selected not in ids:
+        return dict(models=models, base=cfg.base, selected=selected,
+                    error=f"已导入 {len(ids)} 个候选。列表未包含当前模型，已保留原选择，未发起对话。可单独测试或从上方列表选择。")
     _, error = llm.complete(Config(cfg.base, selected, cfg.key), PROBE)
     result = dict(models=models, selected=selected, base=cfg.base)
     if error:
@@ -189,8 +188,10 @@ def control(action, draft):
                     key = cfg.key
                 if action == "discover":
                     same = cfg and cfg.base == base
-                    preferred = [draft.get("model", ""), cfg.model if same else ""]
-                    allow_v1 = not same or key != cfg.key
+                    requested = draft.get("model", "").strip()
+                    if requested:
+                        validate(base, requested, key)
+                    preferred = [requested, cfg.model if same else ""]
                     cfg = validate(base, "", key, listing=True)
                 else:
                     cfg = validate(base, draft["model"], key)
@@ -200,7 +201,7 @@ def control(action, draft):
             if action not in ("test", "discover"):
                 raise Invalid("操作无效。")
         if action == "discover":
-            return discover(cfg, preferred, allow_v1)
+            return discover(cfg, preferred)
         _, error = llm.complete(cfg, PROBE)
         return dict(error=error) if error else dict(message="连接成功。测试不会保存修改。")
     except Invalid as exc:

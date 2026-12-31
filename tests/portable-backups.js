@@ -46,6 +46,29 @@ async function checkModel(page, iteration) {
     await shot("model-settings");
     assert.equal(await page.getAttribute("#modelKey", "type"), "password");
     assert.equal(calls.length, 0);
+    assert.equal(await page.inputValue("#modelList"), "deepseek-flash");
+    await page.click("#modelList");
+    await delay(300);
+    await shot("model-expanded");
+    await page.keyboard.press("Escape");
+    for (const [base, ids] of [
+      ["https://api.deepseek.com", ["deepseek-flash", "deepseek-v4-pro"]],
+      ["https://dashscope.aliyuncs.com/compatible-mode/v1", ["qwen-plus", "qwen-flash"]],
+      ["https://api.openai.com/v1", ["gpt-5.4-mini", "gpt-5.4"]],
+      ["https://open.bigmodel.cn/api/paas/v4", ["glm-4.7"]],
+    ]) {
+      for (const id of ids) {
+        await page.selectOption("#modelList", id);
+        assert.equal(await page.inputValue("#modelBase"), base);
+        assert.equal(await page.inputValue("#modelName"), id);
+        assert.ok(await page.isHidden("#modelBase"));
+        assert.equal(await page.textContent("#modelTarget"), "发送至 " + base + " · " + id);
+        assert.equal(await page.inputValue("#modelKey"), "");
+      }
+      await page.fill("#modelKey", key);
+    }
+    assert.ok(!fs.existsSync(file));
+    await page.selectOption("#modelList", "");
     const origin = "http://127.0.0.1:" + mock.address().port;
     for (const [path, hint] of [["/empty", "没有可用"], ["/auth", "密钥无效"]]) {
       await page.fill("#modelBase", origin + path);
@@ -56,20 +79,20 @@ async function checkModel(page, iteration) {
       assert.ok(!(await page.textContent("#modelMessage")).includes(key));
       await shot("model" + path.slice(1));
     }
-    await page.fill("#modelBase", origin);
+    await page.fill("#modelBase", origin + "/v1");
     assert.equal(await page.inputValue("#modelKey"), "");
     await page.fill("#modelKey", key);
     assert.equal(lists, 0);
     await page.click("#modelDiscover");
     await message("对话测试成功");
     assert.equal(lists, 1);
-    assert.equal(await page.inputValue("#modelList"), "deepseek-flash");
-    assert.equal(await page.locator("#modelList option").count(), 4);
+    assert.equal(await page.inputValue("#modelList"), "import:deepseek-flash");
+    assert.equal(await page.locator("#modelImported option").count(), 3);
     await shot("model-import");
     assert.equal(await page.inputValue("#modelBase"), origin + "/v1");
-    await page.selectOption("#modelList", "mock-chat");
+    await page.selectOption("#modelList", "import:mock-chat");
     assert.equal(await page.textContent("#modelMessage"), "");
-    await page.selectOption("#modelList", "deepseek-flash");
+    await page.selectOption("#modelList", "import:deepseek-flash");
     assert.deepEqual(calls, [[{role:"user", content:"Reply OK"}]]);
     assert.ok(!fs.existsSync(file));
     await page.click("#modelSave");
@@ -99,9 +122,16 @@ async function checkModel(page, iteration) {
     await message("对话测试失败");
     await shot("model-chat-failed");
     assert.equal(calls.length, before + 1);
+    await page.selectOption("#modelList", "gpt-5.4-mini");
+    assert.equal(await page.locator("#modelImported option").count(), 0);
+    assert.equal(await page.inputValue("#modelKey"), "");
+    await page.click("#modelClose");
+    await page.click("#modelOpen");
+    await page.waitForSelector("#modelDialog[open]");
+    await page.fill("#modelName", "fail");
     await page.fill("#modelKey", "temporary-change");
-    assert.ok(await page.isHidden("#modelList"));
-    assert.equal(await page.inputValue("#modelName"), "");
+    assert.equal(await page.locator("#modelImported option").count(), 0);
+    assert.equal(await page.inputValue("#modelName"), "fail");
     await page.fill("#modelKey", "");
     await page.fill("#modelName", "fail");
     await page.click("#modelSave");
@@ -109,6 +139,14 @@ async function checkModel(page, iteration) {
     await page.click("#modelTest");
     await message("密钥无效");
     await shot("model-failed");
+    const saved = fs.readFileSync(file);
+    await page.selectOption("#modelList", "qwen-plus");
+    assert.equal(await page.textContent("#modelMessage"), "");
+    await page.click("#modelClose");
+    assert.deepEqual(fs.readFileSync(file), saved);
+    await page.click("#modelOpen");
+    await page.waitForSelector("#modelDialog[open]");
+    assert.equal(await page.inputValue("#modelName"), "fail");
     await page.fill("#modelBase", "http://127.0.0.1:1");
     await page.click("#modelTest");
     await message("重新输入");
@@ -129,9 +167,9 @@ async function checkModel(page, iteration) {
   }
 }
 
-const root = fs.mkdtempSync(join(tmpdir(), "pet015-"));
-const name = "DesktopPet-0.1.5-windows-x64";
-const output = resolve("dist", "evidence015");
+const root = fs.mkdtempSync(join(tmpdir(), "pet016-"));
+const name = "DesktopPet-0.1.6-windows-x64";
+const output = resolve("dist", "evidence016");
 fs.mkdirSync(output, { recursive: true });
 execFileSync("python", ["-m", "zipfile", "-e", resolve("dist/releases", name + ".zip"), root]);
 const folder = join(root, "DesktopPet", "Backups");
