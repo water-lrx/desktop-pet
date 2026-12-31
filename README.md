@@ -154,8 +154,24 @@ data/       SQLite 数据（已 gitignore）
 在 Windows 的 Python 3.9+ 环境运行以下命令即可生成无需安装 Python 的便携包。构建会在 `dist/releases` 下生成 `DesktopPet-<版本>-windows-x64` 目录及同名 zip 文件，zip 内包含 `DesktopPet.exe`。
 
 ```powershell
-python -m pip install -r requirements.txt pyinstaller
-python tools/build_windows.py --version 0.1.1
+python -m pip install -r requirements.txt "pyinstaller>=6.9"
+python tools/build_windows.py --version 0.1.2
 ```
 
-双击 `DesktopPet.exe` 启动桌面宠物。展开完整窗口，点击“检查更新”。默认检查 water-lrx/desktop-pet 的最新正式发布，环境变量或便携包 `_internal/.env` 里的 `UPDATE_GITHUB_REPO=owner/repo` 可覆盖默认值，显式留空可关闭检查。发现新版后可打开发布页或在浏览器下载 Windows x64 包，需手动解压升级。
+### 从 v0.1.1 首次升级
+
+1. 从托盘退出旧版，备份整个旧目录。把 v0.1.2 解压到新的可写本地目录。
+2. 把旧版 `_internal/data` 整个复制到新版 `_internal/data`，包括 SQLite 附属文件和 skins。如有 `_internal/.env`、自定义配置及其他个人文件，也按原相对路径复制。不要覆盖新版程序文件。若需保持快捷方式路径，可先把旧目录改名备份，再把新版目录改成原名。
+3. 双击根目录的 `DesktopPet.exe`，确认任务、日程和当前形象。不要直接启动 `runtime/DesktopPetApp.exe`。新版的 `_internal` 专供数据和设置使用，`runtime`、`launcher`、`.pet-update` 由程序管理，请勿在其中存放个人文件。
+
+### 后续更新
+
+打包的 Windows x64 桌面版就绪后异步检查。每个可安装版本仅自动提示一次，选“稍后更新”后可从完整窗口“检查更新”重新打开。保存未发送的输入后点“立即更新”，下载和校验期间可查看进度，失败可重试。安装时窗口会短暂关闭。启动器等待旧进程退出，复制整个 _internal 供新版使用，保留原件直到新版窗口可见、桥接可用、看板数据渲染完成且版本匹配。50 秒内未就绪或新版提前退出会恢复原件并重新打开旧版。若被断电或持续的文件锁中断，先释放占用，保留 .pet-update 并重新双击原启动器。请预留 ZIP、解压内容及一份用户目录副本的空间，避免目录链接、共享写入及只读目录。
+
+默认从 water-lrx/desktop-pet 的 GitHub Releases 检查。环境变量或 `_internal/.env` 中 `UPDATE_GITHUB_REPO=owner/repo` 可覆盖，显式留空可关闭。其他仓库只能手动查询。源码、Web、调试、非回环主机、外部 PET_DB_PATH 不启用安装。检查与下载直连 HTTPS，依赖 GitHub 官方仓库及其 API 的可信度，不提供离线签名或代理配置。
+
+### 发布约定
+
+修改 app/version.py 的 VERSION 后在干净 Windows x64 工作区运行构建。以正式版标签 `vX.Y.Z` 发布原样生成的 `DesktopPet-X.Y.Z-windows-x64.zip`，填写发布说明，确保 GitHub 最新正式版 API 的同名唯一资产含有正确的 size、browser_download_url 和 `digest=sha256:<64 位小写十六进制>`，并与构建生成的 .sha256 核对。缺少 API 摘要时拒绝安装，不能用附件中的校验文件代替。ZIP 最大 512 MiB，解压上限 1 GiB，必须保留单一同名目录、runtime/version.txt、x64 DesktopPetApp.exe 及其资源。后续 runtime 须兼容 v0.1.2 启动器协议（PET_SESSION、退出码 42、就绪文件），启动器自身升级需手动换包。
+
+回归测试运行 `python -m pytest -q`，已安装 playwright-core 和 Edge 的交互桌面可另运行 `node --test tests/update.test.js tests/desktop.test.js tests/skins.test.js`。

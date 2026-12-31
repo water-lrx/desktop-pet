@@ -5,10 +5,12 @@
 from __future__ import annotations
 
 import os
+import sys
 from pathlib import Path
 from typing import Dict, Optional
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = (Path(sys.executable).parent.parent / "_internal" if getattr(sys, "frozen", False)
+            else Path(__file__).resolve().parent.parent)
 
 
 def load(path: Optional[Path] = None) -> Dict[str, str]:

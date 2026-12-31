@@ -2,13 +2,15 @@
 from __future__ import annotations
 
 import os
+import sys
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = (Path(sys.executable).parent.parent / "_internal" if getattr(sys, "frozen", False)
+            else Path(__file__).resolve().parent.parent)
 
 FIELDS = [
     "raw_text", "source_type", "source_ref", "attachment", "kind", "title",

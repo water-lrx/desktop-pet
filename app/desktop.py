@@ -136,6 +136,7 @@ class DesktopApi:
     def __init__(self, window, *, winforms=False):
         self._winforms = winforms
         # pywebview recursively inspects public attributes, including native WinForms objects.
+        self._updates = None
         self._window = window
         self._anchor = None
         self._size = PET_SIZE
@@ -279,9 +280,26 @@ class DesktopApi:
             except Exception:
                 pass
 
+    def _local(self):
+        return self._updates and self._window.get_current_url() == self._updates.url
+
+    def check_release(self, auto):
+        if self._local():
+            return self._updates.check(auto)
+
+    def install_release(self):
+        if self._local() and self._window.evaluate_js("window.consumeUpdateClick?.() === true"):
+            return self._updates.begin(self._window)
+        return False
+
+    def update_progress(self):
+        if self._local():
+            return self._updates.status.copy()
+
     def open_url(self, url: str):
         import webbrowser
-        webbrowser.open(url)
+        if isinstance(url, str) and url.startswith("https://"):
+            webbrowser.open(url)
 
     def notify(self, message: str):
         _beep()
@@ -316,6 +334,9 @@ def run_desktop(port: int = 0, host: str = "127.0.0.1", debug: bool = False) -> 
         on_top=True, resizable=False, text_select=True, js_api=api,
     )
     api._window = window
+    from app.updater import Updates
+    updates = Updates(server.url + "/index.html?desktop=1")
+    api._updates = updates if updates.supported() and host == "127.0.0.1" and not debug else None
 
     listener = threading.Thread(
         target=instance_lock.listen, args=(api._restore, reminder_stop), name="pet-restore", daemon=True,
@@ -327,6 +348,20 @@ def run_desktop(port: int = 0, host: str = "127.0.0.1", debug: bool = False) -> 
         api._restore()
         if not listener.is_alive():
             listener.start()
+            if api._updates:
+                # WebView loaded may precede the first successful API render.
+                # Users can expand the pet immediately, even before this callback.
+                for _ in range(100):
+                    if reminder_stop.wait(.1) or not api._local():
+                        return
+                    if window.native.Visible and window.evaluate_js(
+                        "!!window.startUpdates && !!document.querySelector('#desktopFull').onclick"
+                        " && document.querySelectorAll('#board .quad').length === 4"
+                        " && !!window.pywebview?.api?.install_release"
+                    ):
+                        updates.ready()
+                        window.run_js("window.startUpdates()")
+                        break
 
     window.events.loaded += ready
 
@@ -352,6 +387,8 @@ def run_desktop(port: int = 0, host: str = "127.0.0.1", debug: bool = False) -> 
         if listener.is_alive():
             listener.join(timeout=1)
         instance_lock.release()
+        if updates.restart:
+            raise SystemExit(42)
         _beep()
 
 

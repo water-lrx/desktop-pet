@@ -30,3 +30,4 @@
 #updateDialog h2 { margin: 0; }
 #updateDetails { white-space: pre-wrap; max-height: 45vh; overflow: auto; margin: 10px 0; }
 #updateDetails a { color: var(--accent); }
+#updateProgress { width: 100%; margin-bottom: 12px; } #updateNow { background: var(--accent); color: white; } #updateDetails { overflow-wrap: anywhere; }

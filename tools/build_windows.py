@@ -1,11 +1,12 @@
 """Build a portable Windows release with PyInstaller.
 
-Usage: python tools/build_windows.py [--version 0.1.1]
+Usage: python tools/build_windows.py [--version 0.1.2]
 The resulting zip is written to dist/releases and contains DesktopPet.exe.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
 import shutil
 import subprocess
 import sys
@@ -20,6 +21,8 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--version", default=VERSION)
     args = parser.parse_args()
+    if args.version != VERSION or sys.platform != "win32" or sys.maxsize <= 2**32:
+        parser.error("Build on Windows x64 with the embedded version")
     dist = ROOT / "dist"
     work = ROOT / "build"
     name = f"DesktopPet-{args.version}-windows-x64"
@@ -31,17 +34,25 @@ def main() -> int:
         shutil.rmtree(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--onedir",
-           "--windowed", "--name", "DesktopPet", "--icon", str(ROOT / "桌宠.ico"),
+           "--windowed", "--name", "DesktopPetApp", "--icon", str(ROOT / "桌宠.ico"),
            "--distpath", str(dist / "_pyinstaller"), "--workpath", str(work),
            "--specpath", str(work), "--add-data", f"{ROOT / 'static'}{';'}static",
            "--add-data", f"{ROOT / '桌宠.ico'}{';'}.", "--hidden-import", "app.main",
            str(ROOT / "tools" / "windows_entry.py")]
     subprocess.run(cmd, cwd=ROOT, check=True)
-    built = dist / "_pyinstaller" / "DesktopPet"
-    shutil.copytree(built, target)
+    loader = cmd[:cmd.index("--add-data")]
+    loader[loader.index("DesktopPetApp")] = "DesktopPet"
+    subprocess.run(loader + ["--contents-directory", "launcher", str(ROOT / "tools/launcher.py")],
+                   cwd=ROOT, check=True)
+    shutil.copytree(dist / "_pyinstaller/DesktopPet", target)
+    shutil.copytree(dist / "_pyinstaller/DesktopPetApp", target / "runtime")
+    (target / "_internal").mkdir()
+    (target / "runtime/version.txt").write_text(VERSION, "ascii")
     shutil.rmtree(dist / "_pyinstaller")
     archive = shutil.make_archive(str(release_dir / name), "zip", root_dir=release_dir, base_dir=name)
-    print(archive)
+    digest = hashlib.sha256(Path(archive).read_bytes()).hexdigest()
+    Path(archive + ".sha256").write_text(f"{digest}  {Path(archive).name}\n", "ascii")
+    print(archive, digest)
     return 0
 
 

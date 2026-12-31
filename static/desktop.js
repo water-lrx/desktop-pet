@@ -42,10 +42,12 @@
   };
   document.getElementById("desktopExit").onclick = () => window.pywebview?.api.exit();
   window.addEventListener("keydown", event => {
-    if (event.key === "Escape" && mode !== "pet" && !document.getElementById("skinShop").open) display("pet");
+    if (!document.getElementById("updateDialog").open && event.key === "Escape" && mode !== "pet" && !document.getElementById("skinShop").open) display("pet");
   });
 
   window.addEventListener("pet-open", () => display("quick"));
+  window.addEventListener("update-open", () => display("full"));
+  window.addEventListener("update-hide", () => display("pet"));
   function syncPose() {
     window.pywebview?.api?.pose?.(pet.dataset.state);
   }

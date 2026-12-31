@@ -142,7 +142,9 @@
 </dialog>
 <dialog id="updateDialog" aria-labelledby="updateHeading">
   <header><h2 id="updateHeading">检查更新</h2><button type="button" class="btn" id="updateClose">关闭</button></header>
-  <p id="updateStatus">准备检查…</p><div id="updateDetails"></div>
+  <p role="status" id="updateStatus">准备检查…</p><div id="updateDetails"></div>
+  <progress id="updateProgress" hidden max="100"></progress>
+  <button type="button" class="btn" id="updateNow" hidden>立即更新</button>
 </dialog>
 <script src="/holidays.js"></script>
 <script src="/app.js"></script>
