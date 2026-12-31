@@ -15,6 +15,10 @@ class EntryIn(BaseModel):
 
 
 class EntryPatch(BaseModel):
+    title: Optional[str] = None
+    due_at: Optional[str] = None
+    expected_status: Optional[str] = None
+    expected_updated_at: Optional[str] = None
     status: Optional[str] = None
     answer: Optional[str] = None
     importance: Optional[str] = None

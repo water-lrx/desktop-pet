@@ -168,9 +168,9 @@ async function checkModel(page, iteration) {
   }
 }
 
-const root = fs.mkdtempSync(join(tmpdir(), "pet016-"));
-const name = "DesktopPet-0.1.6-windows-x64";
-const output = resolve("dist", "evidence016");
+const root = fs.mkdtempSync(join(tmpdir(), "pet017-"));
+const name = "DesktopPet-0.1.7-windows-x64";
+const output = resolve("dist", "evidence017");
 fs.mkdirSync(output, { recursive: true });
 execFileSync("python", ["-m", "zipfile", "-e", resolve("dist/releases", name + ".zip"), root]);
 const folder = join(root, "DesktopPet", "Backups");

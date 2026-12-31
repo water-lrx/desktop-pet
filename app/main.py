@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -108,6 +108,19 @@ def get_calendar(month: Optional[str] = None) -> Dict[str, Any]:
     return calendar_view.build(first, today)
 
 
+def next_step(quadrant, due):
+    action = QUADRANT_ACTION.get(quadrant, "请补充信息或手动选择象限")
+    moment = calendar_view.local_moment(due)
+    return action + ("，时间点 " + moment.isoformat(" ", timespec="minutes") if moment else "")
+
+
+def edit_reason(entry, summary):
+    # Preserve prior decisions in the existing snapshot-compatible text field.
+    previous = " · ".join((entry["title"] or "未命名", entry["due_at"] or "时间待定",
+                           entry["quadrant"] or "待确认"))
+    return f"{summary}\n修改前：{previous}\n{entry['reason'] or ''}".rstrip()
+
+
 @app.patch("/api/entries/{entry_id}", dependencies=[Depends(local_feed)])
 def patch_entry(entry_id: int, payload: EntryPatch) -> Dict[str, Any]:
     entry = db.get(entry_id)
@@ -115,6 +128,32 @@ def patch_entry(entry_id: int, payload: EntryPatch) -> Dict[str, Any]:
         raise HTTPException(404, "没有这条记录")
 
     changes: Dict[str, Any] = {}
+
+    editing = payload.model_fields_set & {"title", "due_at"}
+    if editing:
+        if not payload.expected_status or not payload.expected_updated_at:
+            raise HTTPException(422, "请重新打开详情后编辑")
+        if payload.model_fields_set - {"title", "due_at", "expected_status", "expected_updated_at"}:
+            raise HTTPException(422, "标题和时间请单独保存")
+        if "title" in editing:
+            title = (payload.title or "").strip()
+            if not title or len(title) > 200 or "\n" in title or "\r" in title:
+                raise HTTPException(422, "请输入 1 到 200 字的单行标题")
+            changes["title"] = title
+        if "due_at" in editing:
+            due = payload.due_at
+            if due is not None:
+                try:
+                    moment = datetime.strptime(due, "%Y-%m-%dT%H:%M")
+                    if due != moment.isoformat(timespec="minutes"):
+                        raise ValueError
+                except ValueError:
+                    raise HTTPException(422, "请选择有效的本地日期和时间") from None
+                due = moment.isoformat()
+            changes["due_at"] = due
+        changes["manual_override"] = 1
+        changes["reason"] = edit_reason(entry, "手动修改标题或时间，保留原象限与状态。")
+        changes["next_action"] = next_step(entry["quadrant"], changes.get("due_at", entry["due_at"]))
 
     if payload.answer is not None:
         answer = payload.answer.strip()
@@ -160,9 +199,7 @@ def patch_entry(entry_id: int, payload: EntryPatch) -> Dict[str, Any]:
             quadrant = quadrant_of(importance, urgency)
 
         due_at = changes.get("due_at", entry["due_at"])
-        next_action = QUADRANT_ACTION[quadrant]
-        if due_at:
-            next_action += "，时间点 %s" % due_at.replace("T", " ")[:16]
+        next_action = next_step(quadrant, due_at)
 
         changes.update({
             "importance": importance,
@@ -171,13 +208,17 @@ def patch_entry(entry_id: int, payload: EntryPatch) -> Dict[str, Any]:
             "next_action": next_action,
             "manual_override": 1,
         })
-        base_reason = changes.get("reason", entry["reason"]) or ""
-        if "人工调整" not in base_reason:
-            changes["reason"] = base_reason + "（象限由人工调整）"
+        changes["reason"] = edit_reason(entry, "人工调整象限为 " + quadrant)
         if entry["status"] == "needs_info" and payload.status is None:
             changes["status"] = "active"
 
-    return db.update(entry_id, changes)
+    if (payload.expected_status is None) != (payload.expected_updated_at is None):
+        raise HTTPException(422, "请同时提供原状态和更新时间")
+    result = db.update(entry_id, changes, expected_status=payload.expected_status,
+                       expected_updated_at=payload.expected_updated_at)
+    if result is None:
+        raise HTTPException(409, "条目已变化，已保留最新状态。请查看详情后手动调整。")
+    return result
 
 
 @app.delete("/api/entries/{entry_id}")

@@ -14,7 +14,8 @@ test("desktop drag, resize, text input and clean exit", {
   const cwd = mkdtempSync(join(tmpdir(), "pet-native-"));
   t.after(() => rmSync(cwd, { recursive: true, force: true, maxRetries: 8 }));
   // Bypass .env just like the Edge tests. Keep the real CLI and window event loop.
-  const start = "from app import envfile; envfile.load = lambda: {}; from app.__main__ import main; main()";
+  // A Windows venv may run Python as a child of its redirector.
+  const start = "import os,pathlib; pathlib.Path(os.environ['LOCALAPPDATA'], 'test.pid').write_text(str(os.getpid())); from app import envfile; envfile.load = lambda: {}; from app.__main__ import main; main()";
   const profile = join(cwd, "webview");
   const child = spawn("python", ["-c", start, "--desktop"], {
     cwd: join(__dirname, ".."), windowsHide: true, stdio: "ignore",
@@ -72,7 +73,7 @@ user.SendMessageW(hwnd, 0x201, 1, center)
 if sys.argv[2] == "drag":
     user.SendMessageW(hwnd, 0x200, 1, center + (30 << 16) + 40)
 user.SendMessageW(hwnd, 0x202, 0, center)
-`, String(child.pid), action], { windowsHide: true, timeout: 4000 });
+`, readFileSync(join(cwd, "test.pid"), "ascii"), action], { windowsHide: true, timeout: 4000 });
     const position = () => JSON.parse(mouse("position").toString());
     mouse("drag");
     await page.waitForFunction(([x, y]) => screenX > x && screenY > y, origin);

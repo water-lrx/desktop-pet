@@ -34,19 +34,33 @@ let refreshVersion = 0;
 let retryBody = null;
 let messageTimer;
 
-function notifyAction(message, warn = false, id = null) {
+function notifyAction(message, warn = false, id = null, undo = null) {
   const box = $("actionMessage");
   box.textContent = message;
   if (id && detailId === null) {
     const link = el("button", "", "查看");
     link.dataset.entry = id;
     box.append(link);
+    if (undo) {
+      const button = el("button", "", "撤销");
+      const deadline = Date.now() + 8000;
+      button.dataset.id = id;
+      button.onclick = () => {
+        if (Date.now() >= deadline) return notifyAction("撤销已过期，请从详情手动调整。", true, id);
+        changeEntry(button, undo);
+      };
+      box.append(button);
+      button.focus({ preventScroll: true });
+    }
   }
   box.classList.toggle("warn", warn);
   clearTimeout(messageTimer);
   messageTimer = setTimeout(() => {
-    if (!box.contains(document.activeElement)) box.textContent = "";
-  }, warn || id ? 6000 : 3200);
+    if (undo && box.contains(document.activeElement)) {
+      document.querySelector("#viewSwitch .active").focus({ preventScroll: true });
+    }
+    box.textContent = "";
+  }, undo ? 8000 : warn || id ? 6000 : 3200);
 }
 let calMonth = null;
 let calData = null;
@@ -95,7 +109,7 @@ async function request(method, url, body) {
     } catch (err) {
       /* 保留状态文本 */
     }
-    throw new Error(detail);
+    throw Object.assign(new Error(detail), {status: resp.status});
   }
   return resp.json();
 }
@@ -262,6 +276,9 @@ async function submitFeed(event) {
       setInfo(item.status === "needs_info" ? "已保存，到看板「待确认」补充信息。" :
         "已保存 · " + (item.quadrant || "") + " " + (LABELS[item.quadrant] || item.title || ""));
     }
+    if (item.due_at && !feedInfo.classList.contains("warn")) {
+      setInfo("已保存 · " + fmtDue(item.due_at) + (item.quadrant ? " · " + item.quadrant : ""));
+    }
     await refreshAfterFeed();
   } catch (err) {
     setInfo("发送失败，可重试 · " + err.message, true);
@@ -326,12 +343,9 @@ function renderCard(item, questionOnly = false) {
     card.appendChild(tags);
 
     card.appendChild(el("h3", "card-title", item.title));
-    if (item.raw_text && item.raw_text !== item.title) card.appendChild(line("原文", item.raw_text));
-    if (item.reason) card.appendChild(line("理由", item.reason));
-    if (item.next_action) card.appendChild(line("下一步", item.next_action));
-    if (item.due_at) card.appendChild(line("时间点", fmtDue(item.due_at)));
-    if (item.source_ref) card.appendChild(line("来源", item.source_ref + (item.attachment ? " · " + item.attachment : "")));
-    if (item.answer) card.appendChild(line("你的回答", item.answer));
+    const edit = el("button", "btn edit-entry", "编辑标题和时间");
+    edit.onclick = () => editDetail(item);
+    card.append(line("时间", fmtDue(item.due_at) || "待定"), edit);
   }
   if (item.status === "needs_info" && item.question) {
     card.appendChild(el("div", "card-question", "我想问：" + item.question));
@@ -357,7 +371,18 @@ function renderCard(item, questionOnly = false) {
     card.appendChild(row);
   }
 
-  if (!questionOnly) card.appendChild(renderActions(item));
+  if (!questionOnly) {
+    card.append(renderActions(item));
+    if (item.next_action) card.append(line("下一步", item.next_action));
+    const [reason, ...history] = (item.reason || "").split(/\n(?=修改前：)/);
+    if (reason) card.append(line("理由", reason));
+    const more = el("details", "entry-history");
+    more.append(el("summary", "", "原文与历史"), line("原文", item.raw_text));
+    if (item.source_ref || item.attachment) more.append(line("来源", [item.source_ref, item.attachment].filter(Boolean).join(" · ")));
+    if (item.answer) more.append(line("你的回答", item.answer));
+    if (history.length) more.append(line("历史", history.join("\n")));
+    card.append(more);
+  }
   return card;
 }
 
@@ -818,6 +843,63 @@ function renderDayPanel() {
 let detailTrigger;
 const answerDrafts = new Map();
 
+function editDetail(item) {
+  const body = $("detailBody");
+  body.replaceChildren($("editTemplate").content.cloneNode(true));
+  const form = body.querySelector("form");
+  const title = $("editTitle"), due = $("editDue"), clear = $("editClear");
+  const error = form.querySelector(".edit-error");
+  title.value = item.title || "";
+  due.value = fmtDue(item.due_at).replace(" ", "T");
+  const initialDue = due.value;
+  clear.closest("label").hidden = !item.due_at;
+  clear.onchange = () => { due.disabled = clear.checked; };
+  due.required = !!initialDue;
+  due.oninput = () => due.setCustomValidity("");
+  due.oninvalid = () => {
+    if (initialDue && !due.value) due.setCustomValidity("请选择完整时间，或勾选清除时间");
+  };
+  $("editCancel").onclick = () => openDetail(item.id);
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (saving.has(item.id)) return;
+    const patch = {expected_status: item.status, expected_updated_at: item.updated_at};
+    if (!title.value.trim()) {
+      error.textContent = "标题不能为空";
+      return title.focus();
+    }
+    if (title.value.trim() !== item.title) patch.title = title.value.trim();
+    if (clear.checked) patch.due_at = null;
+    else if (due.value !== initialDue) patch.due_at = due.value;
+    if (!("title" in patch || "due_at" in patch)) return openDetail(item.id);
+    saving.add(item.id);
+    const save = form.querySelector("[type=submit]");
+    save.disabled = true;
+    try {
+      await request("PATCH", "/api/entries/" + item.id, patch);
+      if (form.isConnected) closeDetail();
+      try {
+        await refresh();
+        notifyAction("修改已保存", false, item.id);
+      } catch {
+        notifyAction("已保存，刷新失败，请重新加载。", true);
+      }
+    } catch (err) {
+      if (err.status === 409 || err.status === 404) {
+        if (form.isConnected) closeDetail();
+        await refresh().catch(() => {});
+        notifyAction(err.message, true, err.status === 409 ? item.id : null);
+      } else error.textContent = "未保存：" + err.message;
+    } finally {
+      save.disabled = false;
+      saving.delete(item.id);
+    }
+  };
+  body.parentElement.scrollTop = 0;
+  title.focus({preventScroll: true});
+  title.select();
+}
+
 function openDetail(id) {
   const item = findItem(id);
   if (!item) return;
@@ -829,12 +911,14 @@ function openDetail(id) {
   body.textContent = "";
   body.appendChild(renderCard(item));
   $("detailModal").hidden = false;
-  (body.querySelector("input") || $("detailClose")).focus();
+  body.parentElement.scrollTop = 0;
+  body.querySelector(".edit-entry").focus({preventScroll: true});
 }
 
 function closeDetail() {
   detailId = null;
   $("detailModal").hidden = true;
+  $("detailBody").replaceChildren();
   document.querySelector(".app").inert = false;
   if (detailTrigger?.isConnected) detailTrigger.focus({ preventScroll: true });
   else document.querySelector("#viewSwitch .active").focus({ preventScroll: true });
@@ -899,6 +983,7 @@ async function refresh() {
   if (first) questions.append(renderCard(first, true));
   renderEntries();
   if (detailId !== null) {
+    if ($("editTitle")) return;
     if (findItem(detailId)) openDetail(detailId);
     else closeDetail();
   }
@@ -956,15 +1041,18 @@ async function changeEntry(target, changes) {
   if (input) input.readOnly = true;
   target.disabled = true;
   try {
-    const updated = await request(changes ? "PATCH" : "DELETE", "/api/entries/" + id, changes);
+    const settling = ["done", "archived"].includes(changes?.status);
+    const guarded = settling ? { ...changes, expected_status: item.status, expected_updated_at: item.updated_at } : changes;
+    const updated = await request(changes ? "PATCH" : "DELETE", "/api/entries/" + id, guarded);
     if (changes?.answer) answerDrafts.delete(id);
     if (detailId === id && !changes?.quadrant) closeDetail();
-    const label = !changes ? "已删除" : changes.quadrant ? "已移至 " + changes.quadrant :
+    const label = changes?.expected_status ? "已撤销" : !changes ? "已删除" : changes.quadrant ? "已移至 " + changes.quadrant :
       changes.answer ? (updated.status === "needs_info" ? "已回答，仍需补充" : "已确认 · " + updated.quadrant) :
       changes.status === "active" ? "已放回进行中" : STATUS_TEXT[updated.status];
     try {
       await refresh();
-      notifyAction(label + " · " + (item?.title || "条目").slice(0, 28), false, changes && id);
+      notifyAction(label + " · " + (item?.title || "条目").slice(0, 28), false, changes && id,
+        settling ? {status: item.status, expected_status: updated.status, expected_updated_at: updated.updated_at} : null);
       if (document.activeElement === document.body) {
         const next = [...document.querySelectorAll('.right [data-entry="' + id + '"]')].find(node => node.getClientRects().length);
         (next || document.querySelector("#viewSwitch .active")).focus({ preventScroll: true });
@@ -973,6 +1061,10 @@ async function changeEntry(target, changes) {
       notifyAction("已保存，页面刷新失败，请重新加载。", true);
     }
   } catch (err) {
+    if (err.status === 409 || err.status === 404) {
+      await refresh().catch(() => {});
+      return notifyAction(err.message, true, err.status === 409 ? id : null);
+    }
     if (changes?.quadrant) target.value = item?.quadrant || "";
     notifyAction("操作失败：" + err.message, true);
   } finally {
@@ -991,7 +1083,8 @@ document.addEventListener("keydown", (event) => {
   if (event.isComposing || event.keyCode === 229) return;
   if (event.key === "Escape" && detailId !== null) {
     event.preventDefault();
-    closeDetail();
+    if ($("editCancel") && !$("detailModal").hidden) openDetail(detailId);
+    else closeDetail();
     return;
   }
   if (event.key === "Escape" && event.target === $("entrySearch") && !$("clearSearch").disabled) {

@@ -74,7 +74,7 @@ test("看板、搜索、详情和日历同步，窄屏保持可用", async t => 
   await page.click("#entryList [data-act=done]");
   await page.locator("#actionMessage").filter({hasText:"已完成"}).waitFor();
   assert.match(await page.innerText("#matchCount"), /匹配 0/);
-  await page.click("#actionMessage button");
+  await page.click("#actionMessage [data-entry]");
   await page.keyboard.press("Escape");
   assert.ok(await page.isVisible("#entriesView"));
   await page.click("#filters [data-status=done]");

@@ -26,6 +26,7 @@ test("备份校验、空库保护、按保护快照回退和损坏提示", { tim
   await page.click("#dataClose");
   await page.fill("#feedText", "明天下午三点提交合成报告");
   await page.press("#feedText", "Enter");
+  await page.click('[data-view="entries"]');
   await page.waitForSelector("#entryList .card");
   await open();
   await click("dataManual");
@@ -59,6 +60,7 @@ test("备份校验、空库保护、按保护快照回退和损坏提示", { tim
   await click("dataApply");
   assert.match(await page.textContent("#dataMessage"), /已恢复 0/);
   assert.match(await page.inputValue("#dataList"), /^protect-/);
+  assert.equal(await page.locator("#entryList .card, #calGrid .cal-chip, #board .task-title").count(), 0);
   await click("dataRestore");
   await click("dataApply");
   assert.match(await page.textContent("#dataMessage"), /已恢复 1/);

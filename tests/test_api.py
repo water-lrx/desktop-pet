@@ -200,3 +200,36 @@ def test_llm_failure_still_answers(client, llm_broken):
     assert item["engine"] == "rules"
     assert item["quadrant"] == "Q1"
     assert "已回退规则引擎" in item["reason"]
+
+def test_guarded_edit_and_undo_roundtrip(client, monkeypatch):
+    from app import db, transfer
+
+    monkeypatch.setattr(db, "_now", lambda: "2026-12-31T23:59:59.000000")
+    original = db.create(dict(title="合成报告", raw_text="原始记录", source_type="file",
+                              source_ref="test.txt", attachment="100 B", quadrant="Q2",
+                              status="archived", reason="旧判定", manual_override=True))
+    url = "/api/entries/%s" % original["id"]
+
+    def patch(row, **changes):
+        return client.patch(url, json=dict(expected_status=row["status"],
+                                           expected_updated_at=row["updated_at"], **changes))
+
+    for bad in [{"title": " "}, {"due_at": "2027-02-29T12:00"}, {"due_at": ""},
+                {"due_at": "2027-01-01T12:00Z"}, {"title": "合成", "status": "active"}]:
+        assert patch(original, **bad).status_code == 422
+    assert db.get(original["id"]) == original
+    saved = patch(original, title="合成新标题", due_at="2027-01-01T09:15").json()
+    for field in ("raw_text", "source_ref", "attachment", "quadrant", "status", "id", "created_at"):
+        assert saved[field] == original[field]
+    assert "2027-01-01 09:15" in saved["next_action"]
+    assert "旧判定" in saved["reason"] and "合成报告" in saved["reason"]
+    assert patch(original, status="active").status_code == 409
+    renamed = patch(saved, title="合成改名").json()
+    assert renamed["due_at"] == saved["due_at"]
+    cleared = patch(renamed, due_at=None).json()
+    assert cleared["due_at"] is None and "09:15" not in cleared["next_action"]
+    assert patch(renamed, title="过期编辑").status_code == 409
+    with db.connect() as conn:
+        snapshot = transfer.unpack(transfer.pack(transfer.read(conn)))
+        transfer.apply(conn, snapshot["entries"], {}, True)
+    assert db.get(original["id"]) == cleared

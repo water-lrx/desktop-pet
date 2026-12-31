@@ -5,7 +5,7 @@ import os
 import sys
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional
 
@@ -88,7 +88,7 @@ def _row(row: sqlite3.Row) -> Dict[str, Any]:
 
 
 def _now() -> str:
-    return datetime.now().isoformat(timespec="seconds")
+    return datetime.now().isoformat(timespec="microseconds")
 
 
 def _lookup_request(conn: sqlite3.Connection, request_id: str) -> Optional[Dict[str, Any]]:
@@ -161,13 +161,23 @@ def list_with_due() -> List[Dict[str, Any]]:
     return [_row(r) for r in rows]
 
 
-def update(entry_id: int, changes: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def update(entry_id: int, changes: Dict[str, Any], *, expected_status=None, expected_updated_at=None) -> Optional[Dict[str, Any]]:
     if not changes:
         return get(entry_id)
     fields = {k: v for k, v in changes.items() if k in FIELDS}
-    fields["updated_at"] = _now()
-    assignments = ", ".join("%s = ?" % key for key in fields)
     with connect() as conn:
+        # Check and write under one lock. Windows clocks can repeat a tick.
+        conn.execute("BEGIN IMMEDIATE")
+        current = conn.execute("SELECT status, updated_at FROM entry WHERE id = ?", (entry_id,)).fetchone()
+        if not current or (expected_status is not None and tuple(current) != (expected_status, expected_updated_at)):
+            return None
+        stamp = _now()
+        if stamp <= current["updated_at"]:
+            previous = datetime.fromisoformat(current["updated_at"])
+            if previous < datetime.max.replace(tzinfo=previous.tzinfo):
+                stamp = (previous + timedelta(microseconds=1)).isoformat(timespec="microseconds")
+        fields["updated_at"] = stamp
+        assignments = ", ".join("%s = ?" % key for key in fields)
         conn.execute(
             "UPDATE entry SET %s WHERE id = ?" % assignments,
             list(fields.values()) + [entry_id],
