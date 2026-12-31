@@ -1,5 +1,12 @@
 import os
 import sys
+
+# pythonw and PyInstaller --windowed have no standard handles. Set these
+# before imports so logging handlers never capture a missing stream.
+for stream in ("stdout", "stderr"):
+    if getattr(sys, stream) is None:
+        setattr(sys, stream, open(os.devnull, "w", encoding="utf-8"))
+
 from app.desktop import build_parser, run_desktop
 
 import uvicorn
