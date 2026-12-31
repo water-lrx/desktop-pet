@@ -62,11 +62,13 @@
     <div class="view-switch" id="viewSwitch">
       <button type="button" class="chip active" data-view="board">看板</button>
       <button type="button" class="chip" data-view="calendar">日历</button>
+      <button type="button" class="btn primary" id="modelOpen" aria-haspopup="dialog" hidden>模型设置</button>
       <button type="button" class="btn" id="skinOpen" aria-haspopup="dialog">换形象</button>
       <button type="button" class="btn" id="dataOpen" aria-haspopup="dialog">数据管理</button>
       <button type="button" class="btn" id="updateOpen" aria-haspopup="dialog">检查更新</button>
     </div>
 
+    <button class="btn" id="modelGuide" hidden>当前使用本地规则 · 点此配置大模型 →</button>
     <div id="boardView">
       <section class="panel questions" id="questionsPanel" hidden>
         <h2>待确认 <span class="count" id="questionsCount">0</span></h2>
@@ -179,6 +181,24 @@
   <p id="dataError" role="alert"></p>
   <small>导入支持 .petdata 或已关闭的旧版 pet.db，最大 32 MiB。文件为明文，请妥善保管。</small>
 </dialog>
+<dialog id="modelDialog" aria-labelledby="modelHeading">
+  <header><h2 id="modelHeading">模型设置</h2><button class="btn" id="modelClose">关闭</button></header>
+  <p id="modelState"></p>
+  <label>服务地址 <small>DeepSeek 或 OpenAI 兼容接口</small>
+    <input id="modelBase" autocomplete="off" spellcheck="false">
+  </label>
+  <label>模型名<input id="modelName" autocomplete="off" spellcheck="false"></label>
+  <label>API 密钥<input id="modelKey" type="password" autocomplete="new-password" spellcheck="false"></label>
+  <small id="modelHint"></small>
+  <p>测试只发送一句「Reply OK」。启用后，喂食内容、来源与补充回答会发送到上方服务，可能产生费用。请核对地址。</p>
+  <div class="dataRow">
+    <button class="btn" id="modelClear">清除本机配置</button>
+    <button class="btn" id="modelTest">测试连接</button>
+    <button class="btn primary" id="modelSave">保存并启用</button>
+  </div>
+  <div role="status" id="modelMessage"></div>
+</dialog>
+<script src="/model.js"></script>
 <script src="/holidays.js"></script>
 <script src="/app.js"></script>
 <script src="/backups.js"></script>

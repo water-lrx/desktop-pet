@@ -103,7 +103,14 @@ python -m app
 
 默认是规则引擎，不需要任何配置。
 
-可选的 LLM 后端走 OpenAI 兼容接口，三个环境变量齐全才启用：
+Windows v0.1.4 在「完整页面 → 模型设置」中填写自己的密钥，可修改 DeepSeek 默认地址和模型名。
+仅支持 OpenAI 兼容的聊天接口，地址末尾自动添加 /chat/completions。远程要求 HTTPS，本机回环可用 HTTP。
+「测试连接」仅发送 Reply OK，不会保存或读取任务。「保存并启用」后，喂食文本、文件名、提取内容、来源和补充回答会发给所选服务，可能收费。
+密钥用当前 Windows 账户的 DPAPI 加密保存在 %LOCALAPPDATA%\DesktopPet\model.dpapi，所有本机桌面副本共用。
+换地址需要新密钥。清除仅删除这份加密文件。只转发 dist/releases 的干净 ZIP，勿转发已使用的安装目录。
+
+浏览器模式只使用原有环境配置。桌面与浏览器均先取进程环境变量，再由 .env 逐项补缺（Windows 包位于 _internal/.env）。
+三项齐全时优先使用且界面只读，配置不合法会停用模型。不完整时忽略整组，桌面版再尝试本机加密配置。
 
 ```bash
 export PET_LLM_BASE_URL=https://你的服务地址/v1
@@ -166,12 +173,12 @@ data/       SQLite 数据（已 gitignore）
 
 ```powershell
 python -m pip install -r requirements.txt "pyinstaller>=6.9"
-python tools/build_windows.py --version 0.1.3
+python tools/build_windows.py --version 0.1.4
 ```
 
 ### 从 v0.1.1 首次升级
 
-1. 从托盘退出旧版，备份整个旧目录。把 v0.1.3 解压到新的可写本地目录。
+1. 从托盘退出旧版，备份整个旧目录。把 v0.1.4 解压到新的可写本地目录。
 2. 把旧版 `_internal/data` 整个复制到新版 `_internal/data`，包括 SQLite 附属文件和 skins。如有 `_internal/.env`、自定义配置及其他个人文件，也按原相对路径复制。不要覆盖新版程序文件。若需保持快捷方式路径，可先把旧目录改名备份，再把新版目录改成原名。
 3. 双击根目录的 `DesktopPet.exe`，确认任务、日程和当前形象。不要直接启动 `runtime/DesktopPetApp.exe`。新版的 `_internal` 专供数据和设置使用，`runtime`、`launcher`、`.pet-update` 由程序管理，请勿在其中存放个人文件。
 

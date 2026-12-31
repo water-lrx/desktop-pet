@@ -18,7 +18,7 @@ test("desktop drag, resize, text input and clean exit", {
   const profile = join(cwd, "webview");
   const child = spawn("python", ["-c", start, "--desktop"], {
     cwd: join(__dirname, ".."), windowsHide: true, stdio: "ignore",
-    env: { ...process.env, PET_DB_PATH: join(cwd, "test.db"), PET_DESKTOP_INSTANCE: "pet-" + require("node:path").basename(cwd),
+    env: { ...process.env, LOCALAPPDATA: cwd, PET_DB_PATH: join(cwd, "test.db"), PET_DESKTOP_INSTANCE: "pet-" + require("node:path").basename(cwd),
       PET_LLM_API_KEY: "", PET_LLM_BASE_URL: "", PET_LLM_MODEL: "",
       WEBVIEW2_USER_DATA_FOLDER: profile,
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=0" },

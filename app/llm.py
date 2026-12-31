@@ -1,17 +1,12 @@
-"""可选的 LLM 后端：OpenAI 兼容接口。
-
-只读环境变量 PET_LLM_BASE_URL / PET_LLM_API_KEY / PET_LLM_MODEL，
-三者齐全才启用。key 只在内存里用，不写盘、不写日志、不进仓库。
-任何失败（网络、状态码、JSON 解析、字段非法）都返回 (None, 原因)，
-由 engine 回退到规则引擎。
-"""
+"""OpenAI 兼容分类与连接测试。只返回固定的错误提示。"""
 from __future__ import annotations
 
 import json
-import os
+import http.client
 import re
-import urllib.error
-import urllib.request
+from urllib.parse import urlsplit
+
+from app import model_settings
 from datetime import datetime
 from typing import Any, Dict, Optional, Tuple
 
@@ -47,11 +42,41 @@ SYSTEM_PROMPT = """你是桌面宠物的分类引擎。用户会喂给你一段�
 
 
 def is_enabled() -> bool:
-    return all(os.getenv(name) for name in ("PET_LLM_BASE_URL", "PET_LLM_API_KEY", "PET_LLM_MODEL"))
+    return model_settings.current() is not None
 
 
 def model_name() -> str:
-    return os.getenv("PET_LLM_MODEL", "")
+    cfg = model_settings.current()
+    return cfg.model if cfg else ""
+
+
+def complete(cfg, messages):
+    url = urlsplit(cfg.base)
+    client = http.client.HTTPSConnection if url.scheme == "https" else http.client.HTTPConnection
+    try:
+        conn = client(url.hostname, url.port, timeout=25)
+        try:
+            data = json.dumps(dict(model=cfg.model, messages=messages, temperature=0)).encode()
+            conn.request("POST", url.path + "/chat/completions", body=data, headers={
+                "Content-Type": "application/json", "Authorization": "Bearer " + cfg.key})
+            resp = conn.getresponse()
+            if resp.status != 200:
+                hint = {401: "密钥无效", 403: "没有访问权限", 402: "余额不足",
+                        404: "请检查服务地址和模型名", 429: "请求过多或额度不足",
+                        400: "请检查模型名和接口参数"}.get(resp.status, "请检查服务地址或稍后再试")
+                return None, f"接口返回 {resp.status}，{hint}"
+            content = json.loads(resp.read(1024 * 1024))["choices"][0]["message"]["content"]
+            if not isinstance(content, str) or not content.strip() or cfg.key in content:
+                return None, "模型回复为空或异常"
+            return content, None
+        finally:
+            conn.close()
+    except TimeoutError:
+        return None, "连接超时，请稍后重试"
+    except (OSError, http.client.HTTPException):
+        return None, "连接失败，请检查网络、证书和服务地址"
+    except Exception:
+        return None, "响应格式错误，请确认支持 OpenAI 聊天接口"
 
 
 def _extract_json(content: str) -> Optional[Dict[str, Any]]:
@@ -139,12 +164,9 @@ def classify(
     answer: Optional[str] = None,
 ) -> Tuple[Optional[Dict[str, Any]], Optional[str]]:
     """返回 (结果, 失败原因)。失败时结果为 None。"""
-    if not is_enabled():
+    cfg = model_settings.current()
+    if not cfg:
         return None, "未配置"
-
-    base = os.environ["PET_LLM_BASE_URL"].rstrip("/")
-    key = os.environ["PET_LLM_API_KEY"]
-    model = os.environ["PET_LLM_MODEL"]
 
     user_parts = ["内容：%s" % (text or "（空）"), "来源类型：%s" % source_type]
     if source_ref:
@@ -155,38 +177,19 @@ def classify(
         user_parts.append("用户补充：%s" % answer)
     user_parts.append("当前时间：%s" % datetime.now().strftime("%Y-%m-%d %H:%M"))
 
-    payload = {
-        "model": model,
-        "temperature": 0,
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": "\n".join(user_parts)},
-        ],
-    }
-    request = urllib.request.Request(
-        base + "/chat/completions",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": "Bearer " + key,
-        },
-        method="POST",
-    )
+    content, error = complete(cfg, [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": "\n".join(user_parts)},
+    ])
+    if error:
+        return None, error
     try:
-        with urllib.request.urlopen(request, timeout=25) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        content = data["choices"][0]["message"]["content"]
-    except urllib.error.HTTPError as exc:
-        return None, "接口返回 %s" % exc.code
-    except urllib.error.URLError as exc:
-        return None, "连接失败：%s" % exc.reason
-    except (KeyError, IndexError, ValueError, TypeError):
-        return None, "响应结构不对"
-
-    obj = _extract_json(content if isinstance(content, str) else "")
-    if obj is None:
-        return None, "模型没返回合法 JSON"
-    result = _build(obj, text, source_ref)
+        obj = _extract_json(content)
+        if obj is None or cfg.key in json.dumps(obj, ensure_ascii=False):
+            return None, "模型没返回合法 JSON"
+        result = _build(obj, text, source_ref)
+    except Exception:
+        result = None
     if result is None:
         return None, "模型返回的字段不合法"
     return result, None

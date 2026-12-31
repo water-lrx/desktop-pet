@@ -13,6 +13,9 @@ BASE_DIR = (Path(sys.executable).parent.parent / "_internal" if getattr(sys, "fr
             else Path(__file__).resolve().parent.parent)
 
 
+loaded_names = set()
+
+
 def load(path: Optional[Path] = None) -> Dict[str, str]:
     """返回这次真正写进环境变量的键值。"""
     target = Path(path) if path else BASE_DIR / ".env"
@@ -30,4 +33,5 @@ def load(path: Optional[Path] = None) -> Dict[str, str]:
         if key and key not in os.environ:
             os.environ[key] = value
             loaded[key] = value
+            loaded_names.add(key)
     return loaded

@@ -482,3 +482,25 @@ body {
   .holiday-name { text-align: center; }
   .answer-row input { min-width: 0; }
 }
+
+#modelGuide { margin-bottom: 14px; background: var(--accent-soft); color: #95490f; }
+#modelDialog {
+  width: min(490px, 92vw); max-height: 92vh; padding: 22px;
+  border: 1px solid var(--line); border-radius: 20px; color: var(--ink);
+  background: var(--panel); box-shadow: 0 16px 60px #46270e30; font-size: 14px;
+}
+#modelDialog::backdrop { background: #32221866; }
+#modelDialog header { display: flex; align-items: center; justify-content: space-between; }
+#modelDialog h2 { margin: 0; }
+#modelDialog label { display: block; font-weight: 600; margin-top: 12px; }
+#modelDialog small { color: var(--muted); font-weight: normal; }
+#modelDialog input {
+  display: block; width: 100%; border-radius: 9px; border: 1px solid var(--line);
+  padding: 9px; margin: 6px 0; font: inherit; font-weight: normal; color: inherit;
+}
+#modelKey::-ms-reveal { display: none; }
+#modelDialog p { line-height: 1.6; }
+#modelState { background: var(--accent-soft); color: #86410a; padding: 9px 12px; border-radius: 10px; }
+#modelClear { color: #ad2d24; margin-right: auto; }
+#modelMessage { margin-top: 12px; min-height: 22px; color: #22633c; }
+#modelMessage.warn { color: #ad2d24; }

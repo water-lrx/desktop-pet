@@ -63,6 +63,9 @@ function isPending(item) {
 
 async function request(method, url, body) {
   const options = { method, headers: { "Content-Type": "application/json" } };
+  if (window.pywebview?.api?.model_control && url.startsWith("/api/entries") && method !== "GET") {
+    options.headers["X-Pet-Session"] = await window.pywebview.api.model_control("session", {});
+  }
   if (body) options.body = JSON.stringify(body);
   const resp = await fetch(url, options);
   if (!resp.ok) {
@@ -226,7 +229,9 @@ async function submitFeed(event) {
   try {
     const item = await request("POST", "/api/entries", body);
     if (feedText.value.trim() === text) feedText.value = "";
-    setInfo(item.status === "needs_info" ? "我有件事没搞懂，右侧等你回答。" : "吃到了：" + (item.quadrant || "") + " " + (item.title || ""));
+    if (item.engine === "rules" && item.reason?.includes("已回退规则引擎")) {
+      setInfo("模型调用失败，已用本地规则保存。可在模型设置中测试连接。", true);
+    } else setInfo(item.status === "needs_info" ? "我有件事没搞懂，右侧等你回答。" : "吃到了：" + (item.quadrant || "") + " " + (item.title || ""));
     await refreshAfterFeed();
   } catch (err) {
     setInfo("喂不进去：" + err.message, true);

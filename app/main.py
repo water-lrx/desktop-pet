@@ -4,10 +4,10 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 
-from app import backups, calendar_view, db, engine, llm, skins, version
+from app import backups, calendar_view, db, engine, llm, model_settings, skins, version
 from app.models import EntryIn, EntryPatch
 from app.rules import QUADRANT_ACTION, QUADRANT_LABEL, quadrant_of
 
@@ -45,7 +45,18 @@ def health() -> Dict[str, Any]:
     }
 
 
-@app.post("/api/entries")
+def local_feed(request: Request):
+    token = model_settings.desktop_token
+    origin = request.headers.get("origin")
+    if (request.client.host not in ("127.0.0.1", "::1", "testclient")
+            or request.url.hostname not in ("127.0.0.1", "localhost", "::1", "testserver")
+            or origin and origin != f"{request.url.scheme}://{request.url.netloc}"
+            or request.headers.get("sec-fetch-site", "same-origin") != "same-origin"
+            or token and request.headers.get("x-pet-session") != token):
+        raise HTTPException(403, "仅允许本机应用喂食")
+
+
+@app.post("/api/entries", dependencies=[Depends(local_feed)])
 def create_entry(payload: EntryIn) -> Dict[str, Any]:
     if payload.source_type not in VALID_SOURCES:
         raise HTTPException(422, "source_type 只能是 %s" % "、".join(VALID_SOURCES))
@@ -97,7 +108,7 @@ def get_calendar(month: Optional[str] = None) -> Dict[str, Any]:
     return calendar_view.build(first, today)
 
 
-@app.patch("/api/entries/{entry_id}")
+@app.patch("/api/entries/{entry_id}", dependencies=[Depends(local_feed)])
 def patch_entry(entry_id: int, payload: EntryPatch) -> Dict[str, Any]:
     entry = db.get(entry_id)
     if entry is None:

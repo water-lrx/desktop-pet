@@ -76,7 +76,7 @@ class DesktopServer:
     def __init__(self, host: str = "127.0.0.1", port: int = 0) -> None:
         self.host = host
         self.port = port or find_free_port(host)
-        self.config = uvicorn.Config("app.main:app", host=host, port=self.port, log_level="warning")
+        self.config = uvicorn.Config("app.main:app", host=host, port=self.port, log_level="warning", proxy_headers=False)
         self.server = uvicorn.Server(self.config)
         self.thread: Optional[threading.Thread] = None
 
@@ -85,6 +85,9 @@ class DesktopServer:
         self.thread.start()
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
+            if not self.server.started:
+                time.sleep(.05)
+                continue
             try:
                 with urllib.request.urlopen(self.url + "/api/health", timeout=.3) as response:
                     if response.status == 200:
@@ -280,6 +283,17 @@ class DesktopApi:
             except Exception:
                 pass
 
+    def model_control(self, action, draft):
+        from app import model_settings
+        if not model_settings.desktop_token or self._window.get_current_url() != self._data_url:
+            return None
+        if action == "session":
+            return model_settings.desktop_token
+        if action in ("save", "clear", "test"):
+            if not self._window.evaluate_js(f"window.consumeModelClick?.('{action}') === true"):
+                return None
+        return model_settings.control(action, draft)
+
     def backup_folder(self, choose):
         import webview
         from app import backups
@@ -337,6 +351,10 @@ def run_desktop(port: int = 0, host: str = "127.0.0.1", debug: bool = False) -> 
 
     from app import envfile
     envfile.load()
+    from app import model_settings
+    import secrets
+    if host == "127.0.0.1" and os.name == "nt":
+        model_settings.desktop_token = secrets.token_hex(32)
     server = DesktopServer(host, port).start()
     reminder_stop = threading.Event()
     threading.Thread(target=_reminder_loop, args=(server.url, reminder_stop),

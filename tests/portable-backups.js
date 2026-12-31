@@ -7,8 +7,90 @@ const { tmpdir } = require("node:os");
 const { setTimeout: delay } = require("node:timers/promises");
 const assert = require("node:assert/strict");
 
-const root = fs.mkdtempSync(join(tmpdir(), "pet013-"));
-const name = "DesktopPet-0.1.3-windows-x64";
+const key = require("node:crypto").randomBytes(24).toString("hex");
+const calls = [];
+const mock = require("node:http").createServer((req, res) => {
+  let raw = "";
+  req.on("data", chunk => raw += chunk);
+  req.on("end", () => {
+    assert.ok(req.headers.authorization === "Bearer " + key);
+    assert.equal(req.url, "/v1/chat/completions");
+    const { model, messages } = JSON.parse(raw);
+    calls.push(messages);
+    if (model === "fail") return res.writeHead(401).end(key);
+    const content = messages.length === 1 ? "OK" : JSON.stringify({
+      kind: "任务", title: "模拟分类成功", importance: "high", urgency: "low", reason: "模拟服务判定"
+    });
+    res.end(JSON.stringify({ choices: [{ message: { content } }] }));
+  });
+});
+
+async function checkModel(page, iteration) {
+  const file = join(root, "DesktopPet", "model.dpapi");
+  const shot = name => page.screenshot({path: join(output, name + ".png")});
+  const message = text => page.locator("#modelMessage").filter({hasText: text}).waitFor();
+  if (!iteration) {
+    await page.waitForSelector("#modelGuide");
+    await shot("first-use");
+    await page.click("#modelGuide");
+    await page.waitForSelector("#modelKey");
+    await shot("model-settings");
+    assert.equal(await page.getAttribute("#modelKey", "type"), "password");
+    assert.equal(calls.length, 0);
+    await page.fill("#modelBase", "http://127.0.0.1:" + mock.address().port + "/v1");
+    await page.fill("#modelName", "mock");
+    await page.fill("#modelKey", key);
+    await page.click("#modelTest");
+    await message("连接成功");
+    assert.deepEqual(calls, [[{role:"user", content:"Reply OK"}]]);
+    assert.ok(!fs.existsSync(file));
+    await page.click("#modelSave");
+    await message("已保存");
+    assert.ok(!fs.readFileSync(file).includes(key));
+    assert.ok(!(await page.inputValue("#modelKey")));
+    await shot("model-saved");
+    await page.click("#modelClose");
+    await page.fill("#feedText", "模拟任务");
+    await page.press("#feedText", "Enter");
+    await page.locator("#entryList").getByText("LLM 判定").first().waitFor();
+    assert.equal(calls.length, 2);
+    assert.ok(calls[1][1].content.includes("模拟任务"));
+    await shot("model-result");
+  } else {
+    await page.click("#modelOpen");
+    await page.locator("#modelState").filter({hasText:"已配置"}).waitFor();
+    assert.ok(!(await page.inputValue("#modelKey")));
+    await page.click("#modelTest");
+    await message("连接成功");
+    await shot("model-restart");
+    await page.fill("#modelName", "fail");
+    await page.click("#modelSave");
+    await message("已保存");
+    await page.click("#modelTest");
+    await message("密钥无效");
+    await shot("model-failed");
+    await page.fill("#modelBase", "http://127.0.0.1:1");
+    await page.click("#modelTest");
+    await message("重新输入");
+    await page.click("#modelClose");
+    await page.fill("#feedText", "测试失败回退");
+    await page.press("#feedText", "Enter");
+    await page.locator("#feedInfo").filter({hasText:"本地规则"}).waitFor();
+    await shot("model-fallback");
+    await page.click("#modelOpen");
+    page.once("dialog", d => d.accept());
+    await page.click("#modelClear");
+    await message("已清除");
+    assert.ok(!fs.existsSync(file));
+    await shot("model-cleared");
+    await page.click("#modelClose");
+    await page.waitForSelector("#modelGuide");
+    assert.equal(calls.length, 6);
+  }
+}
+
+const root = fs.mkdtempSync(join(tmpdir(), "pet014-"));
+const name = "DesktopPet-0.1.4-windows-x64";
 const output = resolve("dist", "evidence");
 fs.mkdirSync(output, { recursive: true });
 execFileSync("python", ["-m", "zipfile", "-e", resolve("dist/releases", name + ".zip"), root]);
@@ -40,10 +122,11 @@ async function launch(iteration) {
     await page.click("#petWrap");
     await page.click("#desktopFull");
     await page.waitForFunction(() => innerWidth > 500);
+    await checkModel(page, iteration);
     if (!iteration) {
       await page.fill("#feedText", "明天下午三点必须提交季度规划");
       await page.press("#feedText", "Enter");
-      await page.waitForSelector("#entryList .card");
+      await page.waitForSelector("#entryList .card:nth-child(2)");
       await page.click("#clockToggle");
       await page.click("#clockToggle");
     }
@@ -64,7 +147,7 @@ async function launch(iteration) {
       await page.getByText(/已导出至/).waitFor();
       const file = join(folder, await page.inputValue("#dataList"));
       await page.setInputFiles("#dataFile", file);
-      await page.getByText(/重复 1/).waitFor();
+      await page.getByText(/重复 2/).waitFor();
       await page.screenshot({path: join(output, "import.png")});
       await page.click("#dataApply");
       await page.getByText(/已合并 0/).waitFor();
@@ -74,7 +157,7 @@ async function launch(iteration) {
       await page.getByText("确认替换并恢复").waitFor();
       await page.screenshot({path: join(output, "restore.png")});
       await page.click("#dataApply");
-      await page.getByText(/已恢复 1/).waitFor();
+      await page.getByText(/已恢复 2/).waitFor();
     } else {
       assert.equal(await page.inputValue("#dataKeep"), "7");
       assert.equal(await page.inputValue("#dataTime"), "19:45");
@@ -92,4 +175,7 @@ async function launch(iteration) {
     if (child.exitCode === null) execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], {windowsHide:true});
   }
 }
-launch(0).then(() => launch(1)).catch(err => {console.error(err); process.exitCode = 1;});
+mock.listen(0, "127.0.0.1", () => launch(0).then(() => launch(1)).then(() => {
+  for (const name of fs.readdirSync(folder)) assert.ok(!fs.readFileSync(join(folder, name)).includes(key));
+  assert.ok(!fs.readFileSync(join(root, name, "_internal/data/pet.db")).includes(key));
+}).catch(err => {console.error(err); process.exitCode = 1;}).finally(() => mock.close()));
