@@ -32,7 +32,8 @@ def main() -> int:
            "--windowed", "--name", "DesktopPet", "--icon", str(ROOT / "桌宠.ico"),
            "--distpath", str(dist / "_pyinstaller"), "--workpath", str(work),
            "--specpath", str(work), "--add-data", f"{ROOT / 'static'}{';'}static",
-           "--add-data", f"{ROOT / '桌宠.ico'}{';'}.", str(ROOT / "app" / "__main__.py")]
+           "--add-data", f"{ROOT / '桌宠.ico'}{';'}.", "--hidden-import", "app.main",
+           str(ROOT / "tools" / "windows_entry.py")]
     subprocess.run(cmd, cwd=ROOT, check=True)
     built = dist / "_pyinstaller" / "DesktopPet"
     shutil.copytree(built, target)
