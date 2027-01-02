@@ -80,7 +80,13 @@ def supervise():
     recover()
     token = secrets.token_hex(24)
     child = start(token)
-    while child.wait() == 42:
+    code = child.wait()
+    if code not in (0, 42):
+        raise RuntimeError(
+            "桌面窗口启动失败（退出码 %s）。请确认 ZIP 已完整解压到本地目录，"
+            "并检查运行库文件是否被安全软件隔离后重试。未自动修改系统安全设置。" % code
+        )
+    while code == 42:
         request = STATE / token
         try:
             version = request.read_text("ascii")
@@ -111,6 +117,11 @@ def supervise():
             child = start(token)
         else:
             recover()
+        code = child.wait()
+        if code not in (0, 42):
+            raise RuntimeError(
+                "新版桌面窗口启动失败（退出码 %s）。已保留原数据并回滚更新，请重新解压后重试。" % code
+            )
 
 
 def main():

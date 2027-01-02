@@ -7,7 +7,7 @@ from typing import Any, Dict
 
 import httpx
 
-VERSION = "0.1.9"
+VERSION = "0.1.10"
 USER_AGENT = "desktop-pet/%s" % VERSION
 
 
